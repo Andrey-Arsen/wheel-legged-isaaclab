@@ -131,6 +131,7 @@ def main():
     cmd_cfg = env_cfg.commands.base_velocity
     cmd_cfg.resampling_time_range = (1.0e9, 1.0e9)  # никогда не менять команду случайно
     cmd_cfg.rel_standing_envs = 0.0
+    cmd_cfg.heading_command = False  # иначе Isaac сам пересчитывает поворот из "направления" и затирает клавиши
     cmd_cfg.debug_vis = True
     env_cfg.episode_length_s = 1.0e6  # не сбрасывать по времени (только если упал)
     # камера следует за роботом

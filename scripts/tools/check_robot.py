@@ -3,6 +3,9 @@
 Запуск:
     python scripts/tools/check_robot.py               # с окном (посмотреть глазами)
     python scripts/tools/check_robot.py --headless    # только текстовый отчёт
+    python scripts/tools/check_robot.py --hang        # робот ВИСИТ в воздухе в позе стойки:
+                                                      # проверить, что поза правильная (колесо под
+                                                      # бедром, колени в нужную сторону, вперёд = красная ось X)
 
 Действия = 0  ->  ноги держат позу стойки, колёса стоят. Робот — перевёрнутый маятник,
 поэтому без обученной политики он через ~1 с упадёт. Это НОРМАЛЬНО: проверяем загрузку и геометрию.
@@ -14,6 +17,7 @@ from isaaclab.app import AppLauncher
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--steps", type=int, default=150, help="шагов политики (50 Гц)")
+parser.add_argument("--hang", action="store_true", help="закрепить корпус в воздухе (проверка позы стойки)")
 AppLauncher.add_app_launcher_args(parser)
 args = parser.parse_args()
 app = AppLauncher(args).app
@@ -29,6 +33,10 @@ cfg.events.reset_base = None
 cfg.events.reset_robot_joints = None
 cfg.terminations.base_contact = None
 cfg.terminations.bad_orientation = None
+if args.hang:
+    cfg.scene.robot.spawn.fix_base = True
+    cfg.scene.robot.init_state.pos = (0.0, 0.0, 1.0)
+    args.steps = max(args.steps, 100000)  # висит, пока не закроешь окно
 env = gym.make("WheelLegged-Flat-Play-v0", cfg=cfg)
 env.reset()
 robot = env.unwrapped.scene["robot"]

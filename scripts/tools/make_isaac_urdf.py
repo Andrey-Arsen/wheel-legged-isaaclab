@@ -20,15 +20,28 @@
 import argparse
 import math
 import os
+import shutil
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 DEFAULT_IN = os.path.join(ROOT, "robot_description", "wheel_legged_description", "urdf", "wheel_legged.xacro")
 DEFAULT_OUT = os.path.join(ROOT, "source", "wheel_legged", "wheel_legged", "assets", "urdf", "wheel_legged.urdf")
-DEFAULT_MESHES = os.path.join(ROOT, "robot_description", "wheel_legged_description", "meshes")
 
-# имя сустава -> (имя в Isaac, тип, нижний предел, верхний предел, effort [Нм], velocity [рад/с])
+# ╔══════════════════════════════════════════════════════════════════════════════════════════╗
+# ║  НАСТРОЙКИ РОБОТА. Для своего робота меняешь только этот блок                            ║
+# ║  (все числа берутся из:  python3 scripts/tools/inspect_urdf.py <твой.urdf>)              ║
+# ╚══════════════════════════════════════════════════════════════════════════════════════════╝
+
+# Куда "смотрит" робот в CAD. Isaac Lab считает вперёд = +X корня.
+#   робот едет вдоль +X ->  0.0
+#   робот едет вдоль +Y -> -math.pi / 2   (наш случай: колёса крутятся вокруг X)
+#   робот едет вдоль -Y -> +math.pi / 2
+#   робот едет вдоль -X ->  math.pi
+FORWARD_YAW = -math.pi / 2
+
+# имя сустава в URDF -> (имя в Isaac, тип, нижний предел, верхний предел, effort [Нм], velocity [рад/с])
+# effort/velocity здесь не важны: реальные пределы моторов задаются в robots/wheel_legged_robot.py.
 # ВНИМАНИЕ: у левой ноги ось сустава -X, у правой +X (зеркально). Поэтому одинаковая поза ног
 # = противоположные знаки углов: left_hip = -right_hip, left_knee = -right_knee.
 # Геометрия: q=0 -> нога сложена и лежит горизонтально назад.
@@ -42,6 +55,9 @@ JOINT_MAP = {
     "right_knee_joint": ("right_knee_joint", "revolute",  -2.9, -0.2, 200.0, 20.0),
     "right_wheel_joint": ("right_wheel_joint", "continuous", None, None, 60.0, 40.0),
 }
+# имя звена в URDF -> имя в Isaac. Среда ищет звенья по шаблонам: "base" (корпус, создаётся сам),
+# ".*_thigh" / ".*_shank" (касание землёй = штраф), колёса — по суставам ".*_wheel_joint".
+# Звенья, которых нет в словаре, сохраняют своё имя.
 LINK_MAP = {
     "base_link": "base_link",
     "left_up_1": "left_thigh",
@@ -69,25 +85,32 @@ WHEEL_RADIUS = 0.078  # из габаритов STL колеса (диаметр
 WHEEL_CENTER = {"left_wheel_1": (-0.02, 0.0, 0.0), "right_wheel_1": (0.02, 0.0, 0.0)}
 
 
+# ═══════════════════════════════ конец настроек ═══════════════════════════════════════════════
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default=DEFAULT_IN)
-    ap.add_argument("--output", default=DEFAULT_OUT)
+    ap.add_argument("--input", default=DEFAULT_IN, help="исходный URDF/xacro")
+    ap.add_argument("--output", default=DEFAULT_OUT, help="куда записать URDF для Isaac")
+    ap.add_argument("--meshes", default=None, help="папка с STL (по умолчанию <input>/../meshes)")
     args = ap.parse_args()
+    mesh_src = args.meshes or os.path.join(os.path.dirname(os.path.abspath(args.input)), "..", "meshes")
 
     src = ET.parse(args.input).getroot()
     robot = ET.Element("robot", name="wheel_legged")
 
-    # (3) новый корень: base, повёрнутый так, что +X(base) = +Y(CAD)
+    # (3) новый корень "base", повёрнутый на FORWARD_YAW, чтобы +X(base) = "вперёд" робота
+    children = {j.find("child").get("link") for j in src.findall("joint")}
+    cad_root = [l.get("name") for l in src.findall("link") if l.get("name") not in children][0]
     ET.SubElement(robot, "link", name="base")
     j = ET.SubElement(robot, "joint", name="base_to_cad", type="fixed")
-    ET.SubElement(j, "origin", xyz="0 0 0", rpy=f"0 0 {-math.pi / 2:.6f}")
+    ET.SubElement(j, "origin", xyz="0 0 0", rpy=f"0 0 {FORWARD_YAW:.6f}")
     ET.SubElement(j, "parent", link="base")
-    ET.SubElement(j, "child", link="base_link")
+    ET.SubElement(j, "child", link=LINK_MAP.get(cad_root, cad_root))
 
     for link in src.findall("link"):
         old = link.get("name")
-        new_link = ET.SubElement(robot, "link", name=LINK_MAP[old])
+        new_link = ET.SubElement(robot, "link", name=LINK_MAP.get(old, old))
         inertial = link.find("inertial")
         if inertial is not None and REAL_MASS.get(old) is not None:
             m_el = inertial.find("mass")
@@ -115,12 +138,19 @@ def main():
 
     for joint in src.findall("joint"):
         old = joint.get("name")
+        if old not in JOINT_MAP:
+            print(f"[WARN] сустав {old!r} не описан в JOINT_MAP -> копирую как есть")
+            el = ET.fromstring(ET.tostring(joint))
+            for tag in ("parent", "child"):
+                el.find(tag).set("link", LINK_MAP.get(el.find(tag).get("link"), el.find(tag).get("link")))
+            robot.append(el)
+            continue
         name, jtype, lo, hi, effort, vel = JOINT_MAP[old]
         nj = ET.SubElement(robot, "joint", name=name, type=jtype)
         for tag in ("origin", "parent", "child", "axis"):
             el = joint.find(tag)
             if tag in ("parent", "child"):
-                el = ET.Element(tag, link=LINK_MAP[el.get("link")])
+                el = ET.Element(tag, link=LINK_MAP.get(el.get("link"), el.get("link")))
             nj.append(el)
         lim = ET.SubElement(nj, "limit", effort=str(effort), velocity=str(vel))
         if jtype == "revolute":
@@ -128,18 +158,18 @@ def main():
             lim.set("upper", str(hi))
         ET.SubElement(nj, "dynamics", damping="0.0", friction="0.0")
 
-    # меши: единственный источник — robot_description/.../meshes, копируем в assets пакета
-    import shutil
+    # меши: единственный источник — папка meshes рядом с исходным URDF, копируем в assets пакета
     mesh_out = os.path.join(os.path.dirname(os.path.abspath(args.output)), "..", "meshes")
     os.makedirs(mesh_out, exist_ok=True)
-    for f in os.listdir(DEFAULT_MESHES):
-        if f.lower().endswith(".stl"):
-            shutil.copy2(os.path.join(DEFAULT_MESHES, f), mesh_out)
+    for f in os.listdir(mesh_src):
+        if f.lower().endswith((".stl", ".obj", ".dae")):
+            shutil.copy2(os.path.join(mesh_src, f), mesh_out)
 
     ET.indent(robot)
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w") as f:
-        f.write('<?xml version="1.0"?>\n<!-- СГЕНЕРИРОВАНО scripts/tools/make_isaac_urdf.py из robot_description/wheel_legged_description/urdf/wheel_legged.xacro. Не редактируй руками. -->\n')
+        src_rel = os.path.relpath(os.path.abspath(args.input), os.path.abspath(ROOT))
+        f.write(f'<?xml version="1.0"?>\n<!-- СГЕНЕРИРОВАНО scripts/tools/make_isaac_urdf.py из {src_rel}. Не редактируй руками. -->\n')
         f.write(ET.tostring(robot, encoding="unicode"))
         f.write("\n")
     print("written:", os.path.abspath(args.output))

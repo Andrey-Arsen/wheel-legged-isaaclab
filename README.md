@@ -8,6 +8,20 @@ reinforcement learning в **NVIDIA Isaac Lab**: баланс, езда по ко
 * PPO из **rsl_rl** (ETH Zürich)
 * Manager-based среда Isaac Lab, структура официального шаблона внешнего проекта
 
+| Обучение на ровном полу (4096 роботов) | Неровная местность: горки, кочки, ступеньки |
+|---|---|
+| ![flat](media/flat_training.gif) | ![rough](media/rough_terrain.gif) |
+
+Видео в хорошем качестве: [`media/flat_training.mp4`](media/flat_training.mp4), [`media/rough_terrain.mp4`](media/rough_terrain.mp4).
+
+## Документация
+
+| | |
+|---|---|
+| 📘 [**docs/SCRIPTS.md**](docs/SCRIPTS.md) | каждый скрипт подробно: что делает, аргументы, примеры; **как задать массу** |
+| 🤖 [**docs/YOUR_ROBOT.md**](docs/YOUR_ROBOT.md) | **как подключить своего** двуногого колёсного робота, шаг за шагом |
+| 📄 этот README | установка, быстрый старт, как устроено обучение |
+
 ---
 
 ## Структура репозитория
@@ -31,6 +45,8 @@ wheel-legged-isaaclab/
 │           ├── mdp/rewards.py              #   свои функции наград
 │           └── agents/rsl_rl_ppo_cfg.py    # ★ гиперпараметры PPO
 │
+├── docs/                                # SCRIPTS.md, YOUR_ROBOT.md
+├── media/                               # видео и картинки для README
 ├── scripts/
 │   ├── rsl_rl/
 │   │   ├── train.py           # обучение
@@ -39,8 +55,9 @@ wheel-legged-isaaclab/
 │   │   ├── partial_load.py    # перенос модели между задачами (Flat -> Rough)
 │   │   └── cli_args.py
 │   ├── tools/
+│   │   ├── inspect_urdf.py    # осмотр любого URDF: суставы, оси, массы, радиус колёс
 │   │   ├── make_isaac_urdf.py # robot_description -> URDF для Isaac (+ реальные массы)
-│   │   └── check_robot.py     # загрузить робота и проверить суставы/массы
+│   │   └── check_robot.py     # загрузить робота, проверить массы и позу (--hang)
 │   └── list_envs.py           # список задач
 │
 ├── logs/      (создаётся при обучении, не в git)  # модели, графики, экспорт политик
@@ -97,7 +114,8 @@ cd ~/wheel-legged-isaaclab
 
 | Что сделать | Команда |
 |---|---|
-| проверить робота | `python scripts/tools/check_robot.py` |
+| осмотреть URDF (без Isaac) | `python3 scripts/tools/inspect_urdf.py robot_description/wheel_legged_description/urdf/wheel_legged.xacro` |
+| проверить робота | `python scripts/tools/check_robot.py` (`--hang` — повесить в воздухе, проверить позу) |
 | обучить на ровном полу (быстро, без окна) | `python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless` |
 | обучать и смотреть в Isaac Sim | `python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --num_envs 256` |
 | графики обучения | `tensorboard --logdir logs/rsl_rl` → http://localhost:6006 |
@@ -183,6 +201,10 @@ train.py
 **Curriculum:** проехал больше половины участка — переходит на уровень сложнее; проехал мало — на уровень проще
 (`Curriculum/terrain_levels` в tensorboard, максимум 9).
 
+**Команда в Rough — направление (heading), а не скорость поворота.** Робот разворачивается к случайному направлению
+и едет прямо. Со случайной скоростью поворота робот ездит по кругу, никогда не уезжает на 4 м от старта,
+и curriculum застревает на нулевом уровне. Так и было в первой версии (`terrain_levels` 2.5 → 0.55).
+
 **`POLICY_SEES_TERRAIN`** (в начале файла): `False` — робот «слепой» (только IMU + энкодеры), такую политику проще
 перенести на реальное железо. `True` — робот видит карту высот 1.6×1.0 м, лестницы получаются лучше, но на реальном
 роботе нужна камера глубины или лидар. При `True` перенос `--init_from` с Flat-модели не работает
@@ -219,6 +241,7 @@ train.py
 5. Убирает пути `package://`, копирует меши в пакет.
 
 Если поменял CAD, URDF или массы, перегенерируй: `python3 scripts/tools/make_isaac_urdf.py`.
+Все настройки робота собраны в блоке «НАСТРОЙКИ РОБОТА» в начале файла (подробно: [docs/YOUR_ROBOT.md](docs/YOUR_ROBOT.md)).
 
 **Суставы** (в исходном CAD-экспорте назывались `Revolute N`):
 
@@ -238,6 +261,7 @@ train.py
 ### ⚠ Оценочные параметры: проверить на реальном роботе
 
 * **Массы** — 14.6 кг (корпус 8, бедро 1.2, голень 0.6, колесо с мотором 1.5). Это оценка, а не взвешивание.
+  Как поменять: [docs/SCRIPTS.md → «Как задать массу робота»](docs/SCRIPTS.md#как-задать-массу-робота).
 * **Моторы** (`robots/wheel_legged_robot.py`): ноги 24 Нм / 30 рад/с (класс Unitree GO-M8010 / CubeMars AK70-10),
   колёса 10 Нм / 40 рад/с. Если в симуляции моторы сильнее реальных, политика на железе не заработает.
 * **Направление колен** (назад) выбрано произвольно. Если на роботе колени вперёд, поменяй знаки

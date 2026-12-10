@@ -15,6 +15,8 @@
   Критик видит карту высот всегда (он нужен только при обучении).
 """
 
+import math
+
 import isaaclab.terrains as terrain_gen
 from isaaclab.managers import CurriculumTermCfg as CurrTerm
 from isaaclab.managers import ObservationTermCfg as ObsTerm
@@ -113,7 +115,16 @@ class WheelLeggedRoughEnvCfg(WheelLeggedFlatEnvCfg):
             self.observations.policy.height_scan = height_scan.replace(noise=Unoise(n_min=-0.05, n_max=0.05))
 
         # ---- 2. curriculum по местности
+        # Правило: проехал за эпизод > 4 м (половина участка) -> уровень сложнее;
+        #          проехал < половины того, что требовала команда -> уровень проще.
         self.curriculum.terrain_levels = CurrTerm(func=loco_mdp.terrain_levels_vel)
+        # ВАЖНО для curriculum: команда = случайное НАПРАВЛЕНИЕ (heading), а не случайная скорость поворота.
+        # Со случайной wz робот ездит по кругу, никогда не уезжает на 4 м и curriculum "застревает" на уровне 0.
+        # С heading робот разворачивается к цели и едет прямо (wz считается из ошибки направления).
+        self.commands.base_velocity.heading_command = True
+        self.commands.base_velocity.rel_heading_envs = 1.0
+        self.commands.base_velocity.heading_control_stiffness = 0.5
+        self.commands.base_velocity.ranges.heading = (-math.pi, math.pi)
 
         # ---- поправки наград для неровной местности
         # высота считается ОТНОСИТЕЛЬНО земли под роботом (по карте высот), а не от z=0
