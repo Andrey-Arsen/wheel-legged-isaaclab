@@ -46,3 +46,7 @@ class WheelLeggedRoughPPORunnerCfg(WheelLeggedFlatPPORunnerCfg):
         self.max_iterations = 6000
         self.experiment_name = "wheel_legged_rough"  # -> logs/rsl_rl/wheel_legged_rough/
         # актор ТОГО ЖЕ размера, что у Flat -> можно начать Rough с обученной Flat-модели (--init_from)
+        # шум политики храним как log(std): std = exp(log_std) всегда > 0.
+        # С "scalar" при долгом обучении std уходил ниже нуля -> "normal expects all elements of std >= 0.0".
+        # Старые модели (с "std") грузятся через partial_load (конвертация std -> log_std).
+        self.policy.noise_std_type = "log"

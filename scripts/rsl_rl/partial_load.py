@@ -15,6 +15,14 @@ def load_compatible(runner, path: str, device: str = "cpu") -> None:
     model = runner.alg.policy
     dst = model.state_dict()
     loaded, skipped = [], []
+    # шум политики: старые модели хранят "std", новые (noise_std_type="log") — "log_std" = ln(std).
+    # Переводим одно в другое, чтобы любые модели грузились в любую конфигурацию.
+    if "std" in src and "log_std" in dst and "log_std" not in src:
+        src = dict(src)
+        src["log_std"] = torch.log(src.pop("std").clamp(min=1e-3))
+    elif "log_std" in src and "std" in dst and "std" not in src:
+        src = dict(src)
+        src["std"] = torch.exp(src.pop("log_std"))
     for k, v in src.items():
         if k in dst and dst[k].shape == v.shape:
             dst[k] = v
