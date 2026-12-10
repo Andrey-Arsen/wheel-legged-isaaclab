@@ -182,6 +182,8 @@ python scripts/rsl_rl/play.py --task WheelLegged-Rough-Play-v0 --checkpoint logs
 * По умолчанию модель ищется в эксперименте этой задачи (`wheel_legged_flat` для Flat-Play и т.д.).
 * `--checkpoint <полный путь>` — любая модель в любом мире (например, Flat-модель на неровной местности).
 * `--num_envs N` — сколько роботов показать. `--video --video_length 300` — записать видео в `videos/`.
+* `--video_name имя` — имя файла видео (иначе каждый раз `rl-video-step-0.mp4`, и старое перезапишется).
+* `--follow` — камера едет за роботом №0, крупный план (для красивого видео).
 
 ---
 

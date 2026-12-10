@@ -33,6 +33,8 @@ parser.add_argument(
     action="store_true",
     help="Use the pre-trained checkpoint from Nucleus.",
 )
+parser.add_argument("--video_name", type=str, default="rl-video", help="Имя файла видео (чтобы не перезаписать старое).")
+parser.add_argument("--follow", action="store_true", default=False, help="Камера едет за роботом №0 (крупный план).")
 parser.add_argument("--real-time", action="store_true", default=False, help="Run in real-time, if possible.")
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
@@ -98,6 +100,14 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     env_cfg.seed = agent_cfg.seed
     env_cfg.sim.device = args_cli.device if args_cli.device is not None else env_cfg.sim.device
 
+    # камера следует за роботом №0 (для красивого видео); eye/lookat — относительно корпуса
+    if args_cli.follow:
+        env_cfg.viewer.origin_type = "asset_root"
+        env_cfg.viewer.asset_name = "robot"
+        env_cfg.viewer.env_index = 0
+        env_cfg.viewer.eye = (1.6, 1.6, 0.8)
+        env_cfg.viewer.lookat = (0.0, 0.0, 0.2)
+
     # specify directory for logging experiments
     log_root_path = os.path.join("logs", "rsl_rl", agent_cfg.experiment_name)
     log_root_path = os.path.abspath(log_root_path)
@@ -131,6 +141,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
             "step_trigger": lambda step: step == 0,
             "video_length": args_cli.video_length,
             "disable_logger": True,
+            "name_prefix": args_cli.video_name,
         }
         print("[INFO] Recording videos during training.")
         print_dict(video_kwargs, nesting=4)
