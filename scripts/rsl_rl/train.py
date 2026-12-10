@@ -200,6 +200,31 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     # wrap around environment for rsl-rl
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
 
+    # ---- защита от NaN/inf: один "взорвавшийся" робот из 4096 не должен ломать всю сеть.
+    # Заменяем NaN/inf в наблюдениях и наградах на конечные числа и сообщаем, сколько их было.
+    _orig_step, _orig_get_obs = env.step, env.get_observations
+    _nan_count = [0]
+
+    def _clean(t):
+        return torch.nan_to_num(t, nan=0.0, posinf=100.0, neginf=-100.0).clamp(-100.0, 100.0)
+
+    def _clean_obs(obs):
+        return obs.apply(_clean) if hasattr(obs, "apply") else _clean(obs)
+
+    def _safe_step(actions):
+        obs, rew, dones, extras = _orig_step(actions)
+        bad = int((~torch.isfinite(rew)).sum())
+        for v in (obs.values() if hasattr(obs, "values") else [obs]):
+            bad += int((~torch.isfinite(v)).any(dim=-1).sum())
+        if bad:
+            _nan_count[0] += bad
+            if _nan_count[0] <= 20 or _nan_count[0] % 1000 == 0:
+                print(f"[NaN-guard] исправлено нечисловых значений: {bad} (всего {_nan_count[0]})")
+        return _clean_obs(obs), _clean(rew), dones, extras
+
+    env.step = _safe_step
+    env.get_observations = lambda: _clean_obs(_orig_get_obs())
+
     # create runner from rsl-rl
     if agent_cfg.class_name == "OnPolicyRunner":
         runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=log_dir, device=agent_cfg.device)

@@ -128,6 +128,8 @@ class WheelLeggedRoughEnvCfg(WheelLeggedFlatEnvCfg):
 
         # ---- поправки наград для неровной местности
         # высота считается ОТНОСИТЕЛЬНО земли под роботом (по карте высот), а не от z=0
+        # (safe-версия: лучи сканера, ни во что не попавшие, дают inf -> NaN в обучении)
+        self.rewards.base_height_l2.func = mdp.base_height_l2_safe
         self.rewards.base_height_l2.params["sensor_cfg"] = SceneEntityCfg("height_scanner")
         self.rewards.base_height_l2.weight = -10.0
         # корпус ровно (горизонтально) даже на горке/лестнице: бёдра наклоняют корпус относительно ног,

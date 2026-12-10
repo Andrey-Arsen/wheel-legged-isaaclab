@@ -45,3 +45,25 @@ def stand_still_lin_vel_l2(
     cmd = env.command_manager.get_command(command_name)
     is_still = (torch.norm(cmd[:, :2], dim=1) + torch.abs(cmd[:, 2])) < command_threshold
     return torch.sum(torch.square(asset.data.root_lin_vel_b[:, :2]), dim=1) * is_still
+
+
+def base_height_l2_safe(
+    env: ManagerBasedRLEnv,
+    target_height: float,
+    sensor_cfg: SceneEntityCfg,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Как mdp.base_height_l2, но устойчиво к лучам сканера, которые ни во что не попали.
+
+    Промахнувшийся луч (робот у края карты, над ямой) возвращает z = inf. Стандартная функция
+    усредняет все лучи -> награда inf -> NaN в PPO -> обучение падает
+    ("normal expects all elements of std >= 0.0"). Здесь усредняем только конечные попадания;
+    если не попал ни один луч, считаем землю на уровне z = 0.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    hits_z = env.scene[sensor_cfg.name].data.ray_hits_w[..., 2]
+    valid = torch.isfinite(hits_z)
+    n_valid = valid.sum(dim=1)
+    ground = torch.where(valid, hits_z, torch.zeros_like(hits_z)).sum(dim=1) / n_valid.clamp(min=1)
+    err = asset.data.root_pos_w[:, 2] - (target_height + ground)
+    return torch.square(err).clamp(max=1.0)  # ограничиваем штраф: робот упал в яму != катастрофа для PPO
