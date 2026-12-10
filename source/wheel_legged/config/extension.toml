@@ -1,0 +1,18 @@
+[package]
+version = "0.1.0"
+category = "isaaclab"
+readme = "README.md"
+title = "Wheel-Legged robot RL"
+author = "Andrey-Arsen"
+maintainer = "Andrey-Arsen"
+description = "Isaac Lab tasks for a two-legged wheeled robot"
+repository = "https://github.com/Andrey-Arsen/wheel-legged-isaaclab"
+keywords = ["isaaclab", "wheel-legged", "rl"]
+
+[dependencies]
+"isaaclab" = {}
+"isaaclab_rl" = {}
+"isaaclab_tasks" = {}
+
+[[python.module]]
+name = "wheel_legged"

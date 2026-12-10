@@ -1,0 +1,13 @@
+# результаты обучения (большие, у каждого свои)
+logs/
+outputs/
+videos/
+*.pt
+*.onnx
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.vscode/

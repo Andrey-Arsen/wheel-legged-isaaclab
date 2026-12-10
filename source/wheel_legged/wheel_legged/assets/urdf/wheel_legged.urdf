@@ -1,0 +1,191 @@
+<?xml version="1.0"?>
+<!-- СГЕНЕРИРОВАНО scripts/tools/make_isaac_urdf.py из robot_description/wheel_legged_description/urdf/wheel_legged.xacro. Не редактируй руками. -->
+<robot name="wheel_legged">
+  <link name="base" />
+  <joint name="base_to_cad" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 -1.570796" />
+    <parent link="base" />
+    <child link="base_link" />
+  </joint>
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.0 -2.4237003949124104e-17 0.07" rpy="0 0 0" />
+      <mass value="8.0000" />
+      <inertia ixx="0.0501294" iyy="0.0331527" izz="0.0593092" ixy="-0" iyz="0" ixz="-0" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/base_link.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/base_link.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_thigh">
+    <inertial>
+      <origin xyz="-0.03870302011816244 -0.10463018282089216 7.402175728213334e-06" rpy="0 0 0" />
+      <mass value="1.2000" />
+      <inertia ixx="0.015625" iyy="0.00116416" izz="0.014999" ixy="-0.000790624" iyz="7.8781e-07" ixz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.105 -0.0 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/left_up_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.105 -0.0 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/left_up_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_shank">
+    <inertial>
+      <origin xyz="-0.01627270079136514 0.1653351312439345 9.289923782629383e-06" rpy="0 0 0" />
+      <mass value="0.6000" />
+      <inertia ixx="0.00743856" iyy="0.000400851" izz="0.00715125" ixy="0.000102831" iyz="3.82272e-07" ixz="-0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.165 0.3 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/left_low_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.165 0.3 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/left_low_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_wheel">
+    <inertial>
+      <origin xyz="-0.020000000000000046 0.0 0.0" rpy="0 0 0" />
+      <mass value="1.5000" />
+      <inertia ixx="0.00456302" iyy="0.00248158" izz="0.00248158" ixy="0" iyz="0" ixz="-0" />
+    </inertial>
+    <visual>
+      <origin xyz="0.205 -0.0 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/left_wheel_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="-0.02 0 0" rpy="0 0 0" />
+      <geometry>
+        <sphere radius="0.078" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_thigh">
+    <inertial>
+      <origin xyz="0.03870413834888976 -0.10464511938667843 -1.3877787807814457e-17" rpy="0 0 0" />
+      <mass value="1.2000" />
+      <inertia ixx="0.0156256" iyy="0.00116441" izz="0.0149994" ixy="0.000790601" iyz="-0" ixz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.105 -0.0 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/right_up_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="-0.105 -0.0 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/right_up_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_shank">
+    <inertial>
+      <origin xyz="0.016272700791365113 0.16533513124393445 -9.289923782643261e-06" rpy="0 0 0" />
+      <mass value="0.6000" />
+      <inertia ixx="0.00743856" iyy="0.000400851" izz="0.00715125" ixy="-0.000102831" iyz="-3.82272e-07" ixz="-0" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.165 0.3 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/right_low_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="-0.165 0.3 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/right_low_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_wheel">
+    <inertial>
+      <origin xyz="0.020000000000000018 1.1896004068298057e-17 0.0" rpy="0 0 0" />
+      <mass value="1.5000" />
+      <inertia ixx="0.00456302" iyy="0.00248158" izz="0.00248158" ixy="0" iyz="-0" ixz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.205 -0.0 -0.07" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/right_wheel_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.02 0 0" rpy="0 0 0" />
+      <geometry>
+        <sphere radius="0.078" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="left_hip_joint" type="revolute">
+    <origin xyz="-0.105 0.0 0.07" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="left_thigh" />
+    <axis xyz="-1.0 0.0 0.0" />
+    <limit effort="200.0" velocity="20.0" lower="-2.6" upper="0.3" />
+    <dynamics damping="0.0" friction="0.0" />
+  </joint>
+  <joint name="left_knee_joint" type="revolute">
+    <origin xyz="-0.06 -0.3 0.0" rpy="0 0 0" />
+    <parent link="left_thigh" />
+    <child link="left_shank" />
+    <axis xyz="-1.0 0.0 0.0" />
+    <limit effort="200.0" velocity="20.0" lower="0.2" upper="2.9" />
+    <dynamics damping="0.0" friction="0.0" />
+  </joint>
+  <joint name="left_wheel_joint" type="continuous">
+    <origin xyz="-0.04 0.3 0.0" rpy="0 0 0" />
+    <parent link="left_shank" />
+    <child link="left_wheel" />
+    <axis xyz="-1.0 0.0 0.0" />
+    <limit effort="60.0" velocity="40.0" />
+    <dynamics damping="0.0" friction="0.0" />
+  </joint>
+  <joint name="right_hip_joint" type="revolute">
+    <origin xyz="0.105 0.0 0.07" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="right_thigh" />
+    <axis xyz="1.0 0.0 0.0" />
+    <limit effort="200.0" velocity="20.0" lower="-0.3" upper="2.6" />
+    <dynamics damping="0.0" friction="0.0" />
+  </joint>
+  <joint name="right_knee_joint" type="revolute">
+    <origin xyz="0.06 -0.3 0.0" rpy="0 0 0" />
+    <parent link="right_thigh" />
+    <child link="right_shank" />
+    <axis xyz="1.0 0.0 0.0" />
+    <limit effort="200.0" velocity="20.0" lower="-2.9" upper="-0.2" />
+    <dynamics damping="0.0" friction="0.0" />
+  </joint>
+  <joint name="right_wheel_joint" type="continuous">
+    <origin xyz="0.04 0.3 0.0" rpy="0 0 0" />
+    <parent link="right_shank" />
+    <child link="right_wheel" />
+    <axis xyz="1.0 0.0 0.0" />
+    <limit effort="60.0" velocity="40.0" />
+    <dynamics damping="0.0" friction="0.0" />
+  </joint>
+</robot>

@@ -1,0 +1,196 @@
+<?xml version="1.0" ?>
+<robot name="wheel_legged" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+<xacro:include filename="$(find wheel_legged_description)/urdf/materials.xacro" />
+<xacro:include filename="$(find wheel_legged_description)/urdf/wheel_legged.trans" />
+<xacro:include filename="$(find wheel_legged_description)/urdf/wheel_legged.gazebo" />
+<link name="base_link">
+  <inertial>
+    <origin xyz="0.0 -2.4237003949124104e-17 0.07" rpy="0 0 0"/>
+    <mass value="47.13145848491229"/>
+    <inertia ixx="0.295334" iyy="0.195317" izz="0.349416" ixy="-0.0" iyz="0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="left_up_1">
+  <inertial>
+    <origin xyz="-0.03870302011816244 -0.10463018282089216 7.402175728213334e-06" rpy="0 0 0"/>
+    <mass value="10.662465815919353"/>
+    <inertia ixx="0.138834" iyy="0.010344" izz="0.133272" ixy="-0.007025" iyz="7e-06" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.105 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/left_up_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.105 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/left_up_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="left_low_1">
+  <inertial>
+    <origin xyz="-0.01627270079136514 0.1653351312439345 9.289923782629383e-06" rpy="0 0 0"/>
+    <mass value="7.8478056363994915"/>
+    <inertia ixx="0.097294" iyy="0.005243" izz="0.093536" ixy="0.001345" iyz="5e-06" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.165 0.3 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/left_low_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.165 0.3 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/left_low_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="left_wheel_1">
+  <inertial>
+    <origin xyz="-0.020000000000000046 0.0 0.0" rpy="0 0 0"/>
+    <mass value="6.001623207194253"/>
+    <inertia ixx="0.018257" iyy="0.009929" izz="0.009929" ixy="0.0" iyz="0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.205 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/left_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.205 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/left_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="right_up_1">
+  <inertial>
+    <origin xyz="0.03870413834888976 -0.10464511938667843 -1.3877787807814457e-17" rpy="0 0 0"/>
+    <mass value="10.66429725047025"/>
+    <inertia ixx="0.138863" iyy="0.010348" izz="0.133298" ixy="0.007026" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.105 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/right_up_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.105 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/right_up_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="right_low_1">
+  <inertial>
+    <origin xyz="0.016272700791365113 0.16533513124393445 -9.289923782643261e-06" rpy="0 0 0"/>
+    <mass value="7.847805636399491"/>
+    <inertia ixx="0.097294" iyy="0.005243" izz="0.093536" ixy="-0.001345" iyz="-5e-06" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.165 0.3 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/right_low_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.165 0.3 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/right_low_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="right_wheel_1">
+  <inertial>
+    <origin xyz="0.020000000000000018 1.1896004068298057e-17 0.0" rpy="0 0 0"/>
+    <mass value="6.001623207194253"/>
+    <inertia ixx="0.018257" iyy="0.009929" izz="0.009929" ixy="0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.205 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/right_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.205 -0.0 -0.07" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://wheel_legged_description/meshes/right_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<joint name="left_hip_joint" type="continuous">
+  <origin xyz="-0.105 0.0 0.07" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="left_up_1"/>
+  <axis xyz="-1.0 0.0 0.0"/>
+</joint>
+
+<joint name="left_knee_joint" type="continuous">
+  <origin xyz="-0.06 -0.3 0.0" rpy="0 0 0"/>
+  <parent link="left_up_1"/>
+  <child link="left_low_1"/>
+  <axis xyz="-1.0 0.0 0.0"/>
+</joint>
+
+<joint name="left_wheel_joint" type="continuous">
+  <origin xyz="-0.04 0.3 0.0" rpy="0 0 0"/>
+  <parent link="left_low_1"/>
+  <child link="left_wheel_1"/>
+  <axis xyz="-1.0 0.0 0.0"/>
+</joint>
+
+<joint name="right_hip_joint" type="continuous">
+  <origin xyz="0.105 0.0 0.07" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="right_up_1"/>
+  <axis xyz="1.0 0.0 0.0"/>
+</joint>
+
+<joint name="right_knee_joint" type="continuous">
+  <origin xyz="0.06 -0.3 0.0" rpy="0 0 0"/>
+  <parent link="right_up_1"/>
+  <child link="right_low_1"/>
+  <axis xyz="1.0 0.0 0.0"/>
+</joint>
+
+<joint name="right_wheel_joint" type="continuous">
+  <origin xyz="0.04 0.3 0.0" rpy="0 0 0"/>
+  <parent link="right_low_1"/>
+  <child link="right_wheel_1"/>
+  <axis xyz="1.0 0.0 0.0"/>
+</joint>
+
+</robot>
