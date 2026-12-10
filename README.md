@@ -20,6 +20,7 @@ reinforcement learning в **NVIDIA Isaac Lab**: баланс, езда по ко
 |---|---|
 | 📘 [**docs/SCRIPTS.md**](docs/SCRIPTS.md) | каждый скрипт подробно: что делает, аргументы, примеры; **как задать массу** |
 | 🤖 [**docs/YOUR_ROBOT.md**](docs/YOUR_ROBOT.md) | **как подключить своего** двуногого колёсного робота, шаг за шагом |
+| 🛠 [**docs/create_custom_robot.md**](docs/create_custom_robot.md) | **с нуля в Fusion 360**: модель → суставы → URDF → Isaac Lab, со скриншотами |
 | 📄 этот README | установка, быстрый старт, как устроено обучение |
 
 ---
@@ -45,7 +46,8 @@ wheel-legged-isaaclab/
 │           ├── mdp/rewards.py              #   свои функции наград
 │           └── agents/rsl_rl_ppo_cfg.py    # ★ гиперпараметры PPO
 │
-├── docs/                                # SCRIPTS.md, YOUR_ROBOT.md
+├── docs/                                # SCRIPTS.md, YOUR_ROBOT.md, create_custom_robot.md
+│   └── images/custom_robot/             #   скриншоты Fusion 360 и схемы
 ├── media/                               # видео и картинки для README
 ├── scripts/
 │   ├── rsl_rl/
@@ -241,6 +243,8 @@ train.py
 5. Убирает пути `package://`, копирует меши в пакет.
 
 Если поменял CAD, URDF или массы, перегенерируй: `python3 scripts/tools/make_isaac_urdf.py`.
+
+Подробно, с нуля и со скриншотами Fusion 360: [docs/create_custom_robot.md](docs/create_custom_robot.md).
 Все настройки робота собраны в блоке «НАСТРОЙКИ РОБОТА» в начале файла (подробно: [docs/YOUR_ROBOT.md](docs/YOUR_ROBOT.md)).
 
 **Суставы** (в исходном CAD-экспорте назывались `Revolute N`):

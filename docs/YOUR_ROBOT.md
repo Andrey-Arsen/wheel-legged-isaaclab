@@ -9,6 +9,8 @@
 
 ## Шаг 0. Что понадобится
 
+> Робота ещё нет даже в CAD? Начни с [create_custom_robot.md](create_custom_robot.md) — моделирование в Fusion 360 с нуля.
+
 * **URDF робота с мешами** (STL/OBJ). Экспортировать можно из:
   Fusion 360 → [fusion2urdf](https://github.com/syuntoku14/fusion2urdf),
   SolidWorks → [sw_urdf_exporter](http://wiki.ros.org/sw_urdf_exporter),
