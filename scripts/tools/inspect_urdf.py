@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Осмотр ЛЮБОГО URDF: звенья, суставы, оси, массы, габариты мешей, радиус колёс.
+"""Inspect ANY URDF: links, joints, axes, masses, mesh bounds, wheel radius.
 
-Нужен, когда подключаешь СВОЕГО робота: из вывода берутся все числа для make_isaac_urdf.py
-и robots/wheel_legged_robot.py (имена суставов, оси, радиус колеса, куда смотрит "вперёд").
+Needed when you plug in YOUR OWN robot: the output gives every number for make_isaac_urdf.py
+and robots/wheel_legged_robot.py (joint names, axes, wheel radius, which way is "forward").
 
-Запуск (Isaac не нужен, хватит обычного python3 + numpy):
+Run (no Isaac needed, plain python3 + numpy is enough):
     python3 scripts/tools/inspect_urdf.py robot_description/wheel_legged_description/urdf/wheel_legged.xacro
     python3 scripts/tools/inspect_urdf.py my_robot.urdf --meshes path/to/meshes
 
-Всё считается в НУЛЕВОЙ позе (все углы суставов = 0) в системе координат корневого звена.
+Everything is computed in the ZERO pose (all joint angles = 0) in the root link frame.
 """
 
 import argparse
@@ -59,7 +59,7 @@ def resolve_mesh(fname, urdf_dir, mesh_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("urdf")
-    ap.add_argument("--meshes", default=None, help="папка с STL (если не находится автоматически)")
+    ap.add_argument("--meshes", default=None, help="folder with the STL files (if not found automatically)")
     args = ap.parse_args()
     urdf_dir = os.path.dirname(os.path.abspath(args.urdf))
     root = ET.parse(args.urdf).getroot()
@@ -69,7 +69,7 @@ def main():
     children = {j.find("child").get("link") for j in joints}
     root_link = [n for n in links if n not in children][0]
 
-    # прямая кинематика в нулевой позе
+    # forward kinematics in the zero pose
     T = {root_link: (np.zeros(3), np.eye(3))}
     jinfo = []
     pending = list(joints)
@@ -85,8 +85,8 @@ def main():
                 jinfo.append((j, T[c][0], pR @ R @ axis))
                 pending.remove(j)
 
-    print(f"\nКорневое звено: {root_link}\n")
-    print("=== ЗВЕНЬЯ (нулевая поза, в системе корня) ===")
+    print(f"\nRoot link: {root_link}\n")
+    print("=== LINKS (zero pose, root frame) ===")
     total = 0.0
     bbox = {}
     for name, l in links.items():
@@ -105,24 +105,24 @@ def main():
                 pts = (lR @ (vR @ (load_stl(path) * scale).T + vxyz[:, None])).T + lp
                 lo, hi = pts.min(0), pts.max(0)
                 bbox[name] = (lo, hi)
-                info = f"габариты X[{lo[0]:+.3f},{hi[0]:+.3f}] Y[{lo[1]:+.3f},{hi[1]:+.3f}] Z[{lo[2]:+.3f},{hi[2]:+.3f}]  размер {np.round(hi - lo, 3)}"
+                info = f"bounds X[{lo[0]:+.3f},{hi[0]:+.3f}] Y[{lo[1]:+.3f},{hi[1]:+.3f}] Z[{lo[2]:+.3f},{hi[2]:+.3f}]  size {np.round(hi - lo, 3)}"
             else:
-                info = f"(меш {mesh.get('filename')} не найден, укажи --meshes)"
-        print(f"  {name:20s} масса {m:7.2f} кг  {info}")
-    print(f"  ИТОГО МАССА: {total:.2f} кг")
+                info = f"(mesh {mesh.get('filename')} not found, pass --meshes)"
+        print(f"  {name:20s} mass {m:7.2f} kg  {info}")
+    print(f"  TOTAL MASS: {total:.2f} kg")
     if total > 40:
-        print("  ⚠ Подозрительно тяжело: CAD мог посчитать детали сплошными (сталь). Задай REAL_MASS.")
+        print("  ⚠ Suspiciously heavy: CAD may have treated the parts as solid (steel). Set REAL_MASS.")
 
-    print("\n=== СУСТАВЫ ===")
+    print("\n=== JOINTS ===")
     for j, pos, axis in jinfo:
         lim = j.find("limit")
-        lim_s = f"[{lim.get('lower')}, {lim.get('upper')}]" if lim is not None and lim.get("lower") else "нет пределов"
+        lim_s = f"[{lim.get('lower')}, {lim.get('upper')}]" if lim is not None and lim.get("lower") else "no limits"
         ax_name = ["X", "Y", "Z"][int(np.argmax(np.abs(axis)))]
         sign = "+" if axis[np.argmax(np.abs(axis))] > 0 else "-"
         print(f"  {j.get('name'):22s} {j.get('type'):10s} {j.find('parent').get('link')} -> {j.find('child').get('link')}")
-        print(f"  {'':22s} ось {sign}{ax_name} {np.round(axis, 3)}  позиция {np.round(pos, 3)}  пределы {lim_s}")
+        print(f"  {'':22s} axis {sign}{ax_name} {np.round(axis, 3)}  position {np.round(pos, 3)}  limits {lim_s}")
 
-    print("\n=== ПОХОЖЕ НА КОЛЁСА (continuous + меш-цилиндр) ===")
+    print("\n=== LOOKS LIKE WHEELS (continuous + cylinder mesh) ===")
     for j, pos, axis in jinfo:
         c = j.find("child").get("link")
         if j.get("type") == "continuous" and c in bbox:
@@ -131,11 +131,11 @@ def main():
             other = [size[i] for i in range(3) if i != k]
             if abs(other[0] - other[1]) < 0.15 * max(other) and size[k] < min(other):
                 center = (bbox[c][0] + bbox[c][1]) / 2
-                print(f"  {j.get('name')}: радиус ≈ {max(other) / 2:.4f} м, толщина {size[k]:.3f} м, "
-                      f"центр в системе звена ≈ {np.round(T[c][1].T @ (center - T[c][0]), 3)}")
+                print(f"  {j.get('name')}: radius ≈ {max(other) / 2:.4f} m, width {size[k]:.3f} m, "
+                      f"centre in the link frame ≈ {np.round(T[c][1].T @ (center - T[c][0]), 3)}")
                 fwd = ["X", "Y", "Z"][[i for i in range(3) if i != k and i != 2][0]] if k != 2 else "?"
-                print(f"  {'':22s} колесо крутится вокруг {['X', 'Y', 'Z'][k]} -> робот едет вдоль {fwd}"
-                      f"{'  (Isaac ждёт вперёд = +X: нужен FORWARD_YAW)' if fwd == 'Y' else ''}")
+                print(f"  {'':22s} wheel spins around {['X', 'Y', 'Z'][k]} -> robot drives along {fwd}"
+                      f"{'  (Isaac expects forward = +X: FORWARD_YAW needed)' if fwd == 'Y' else ''}")
     print()
 
 

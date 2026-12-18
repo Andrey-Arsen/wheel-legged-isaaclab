@@ -1,30 +1,30 @@
-"""Управление ОДНИМ обученным роботом с клавиатуры.
+"""Drive ONE trained robot with the keyboard.
 
-Запуск (из корня репозитория):
-    python scripts/rsl_rl/play_keyboard.py                                   # последняя Flat-модель, ровный пол
-    python scripts/rsl_rl/play_keyboard.py --load_run 2026-12-10_18-51-32    # конкретный запуск
-    python scripts/rsl_rl/play_keyboard.py --task WheelLegged-Rough-Play-v0  # по неровной местности
+Run (from the repository root):
+    python scripts/rsl_rl/play_keyboard.py                                   # latest Flat model, flat ground
+    python scripts/rsl_rl/play_keyboard.py --load_run 2026-12-10_18-51-32    # a specific run
+    python scripts/rsl_rl/play_keyboard.py --task WheelLegged-Rough-Play-v0  # on rough terrain
     python scripts/rsl_rl/play_keyboard.py --task WheelLegged-Rough-Play-v0 \\
-        --checkpoint logs/rsl_rl/wheel_legged_flat/<папка>/model_2999.pt   # любая модель + любой мир
+        --checkpoint logs/rsl_rl/wheel_legged_flat/<folder>/model_2999.pt   # any model + any world
 
-Клавиши — нажимать В ОКНЕ ISAAC SIM, не в терминале! (кликни мышкой по картинке симулятора;
-если буквы "wwww" появляются в терминале — фокус не там):
-    W / ↑       вперёд               S / ↓     назад
-    A / ←       поворот влево        D / →     поворот вправо
-    + / -       макс. скорость больше / меньше
-    ПРОБЕЛ      стоп (команда = 0)
-    R           сбросить робота (если упал)
-    C           камера: следовать за роботом / свободная
+Keys: press them IN THE ISAAC SIM WINDOW, not in the terminal! (click on the simulator view first;
+if "wwww" appears in the terminal, the focus is wrong):
+    W / ↑       forward              S / ↓     backward
+    A / ←       turn left            D / →     turn right
+    + / -       max speed up / down
+    SPACE       stop (command = 0)
+    R           reset the robot (if it fell)
+    C           camera: follow the robot / free
 
-Как это работает: нейросеть обучена выполнять команду скорости (vx, wz). При обучении команда
-случайная, а здесь мы каждый шаг подменяем её на ту, что задаёшь клавишами.
+How it works: the neural network is trained to follow a velocity command (vx, wz). During training the command
+is random; here we replace it at every step with the one you set with the keys.
 
-Скрипт написан для этого проекта (в Isaac Lab такого нет). Устройство:
-    KeyboardCommand  подписывается на события клавиатуры окна Isaac Sim (carb.input) и превращает
-                     нажатые клавиши в плавно меняющуюся команду (vx, wz)
-    demo_target      фиксированная программа движения для --demo и для запуска без окна
-    main             одна среда (num_envs=1), загрузка модели, цикл:
-                     команда с клавиш -> command_manager -> policy(obs) -> env.step
+The script was written for this project (Isaac Lab has nothing like it). Structure:
+    KeyboardCommand  subscribes to the Isaac Sim window keyboard events (carb.input) and turns
+                     the pressed keys into a smoothly changing command (vx, wz)
+    demo_target      a fixed motion program for --demo and for runs without a window
+    main             one environment (num_envs=1), model loading, loop:
+                     command from the keys -> command_manager -> policy(obs) -> env.step
 """
 
 import argparse
@@ -38,9 +38,9 @@ import cli_args  # isort: skip
 
 parser = argparse.ArgumentParser(description="Keyboard teleop for a trained wheel-legged policy.")
 parser.add_argument("--task", type=str, default="WheelLegged-Flat-Play-v0")
-parser.add_argument("--max_speed", type=float, default=1.0, help="м/с (обучено на диапазоне ±1.0)")
-parser.add_argument("--max_turn", type=float, default=1.5, help="рад/с (обучено на диапазоне ±1.5)")
-parser.add_argument("--demo", action="store_true", help="без клавиатуры: автоматическая программа движения (тест)")
+parser.add_argument("--max_speed", type=float, default=1.0, help="m/s (trained on the range ±1.0)")
+parser.add_argument("--max_turn", type=float, default=1.5, help="rad/s (trained on the range ±1.5)")
+parser.add_argument("--demo", action="store_true", help="no keyboard: an automatic motion program (test)")
 cli_args.add_rsl_rl_args(parser)
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
@@ -59,12 +59,12 @@ from isaaclab_tasks.utils import get_checkpoint_path, load_cfg_from_registry, pa
 
 
 class KeyboardCommand:
-    """Держишь клавишу -> целевая скорость; отпустил -> 0. Команда меняется плавно (без рывков)."""
+    """Hold a key -> target velocity; release it -> 0. The command changes smoothly (no jerks)."""
 
     def __init__(self, max_speed, max_turn):
         self.max_speed, self.max_turn = max_speed, max_turn
         self.pressed = set()
-        self.cmd = [0.0, 0.0]  # текущая (сглаженная) vx, wz
+        self.cmd = [0.0, 0.0]  # current (smoothed) vx, wz
         self.reset_requested = False
         self.toggle_camera = False
         self.available = False
@@ -79,12 +79,12 @@ class KeyboardCommand:
                 self._input = carb.input.acquire_input_interface()
                 self._sub = self._input.subscribe_to_keyboard_events(keyboard, self._on_event)
                 self.available = True
-        except Exception as e:  # headless / нет окна
-            print(f"[WARN] клавиатура недоступна: {e}")
+        except Exception as e:  # headless / no window
+            print(f"[WARN] keyboard not available: {e}")
 
     def _on_event(self, event, *args, **kwargs):
         t = self._carb.input.KeyboardEventType
-        # кроме KEY_PRESS/KEY_RELEASE приходят ещё CHAR-события (там input — просто строка): их пропускаем
+        # besides KEY_PRESS/KEY_RELEASE there are also CHAR events (their input is just a string): skip them
         if event.type not in (t.KEY_PRESS, t.KEY_RELEASE):
             return True
         name = getattr(event.input, "name", str(event.input))
@@ -98,10 +98,10 @@ class KeyboardCommand:
                 self.toggle_camera = True
             elif name in ("EQUAL", "NUMPAD_ADD"):
                 self.max_speed = min(self.max_speed + 0.1, 3.0)
-                print(f"[KEY] макс. скорость: {self.max_speed:.1f} м/с")
+                print(f"[KEY] max speed: {self.max_speed:.1f} m/s")
             elif name in ("MINUS", "NUMPAD_SUBTRACT"):
                 self.max_speed = max(self.max_speed - 0.1, 0.1)
-                print(f"[KEY] макс. скорость: {self.max_speed:.1f} м/с")
+                print(f"[KEY] max speed: {self.max_speed:.1f} m/s")
         elif event.type == t.KEY_RELEASE:
             self.pressed.discard(name)
         return True
@@ -114,7 +114,7 @@ class KeyboardCommand:
 
     def update(self, dt, target=None):
         tvx, twz = target if target is not None else self.target()
-        # ограничение ускорения: 2 м/с² и 4 рад/с²
+        # acceleration limit: 2 m/s² and 4 rad/s²
         dvx = max(-2.0 * dt, min(2.0 * dt, tvx - self.cmd[0]))
         dwz = max(-4.0 * dt, min(4.0 * dt, twz - self.cmd[1]))
         self.cmd = [self.cmd[0] + dvx, self.cmd[1] + dwz]
@@ -122,7 +122,7 @@ class KeyboardCommand:
 
 
 def demo_target(t):
-    """Программа для теста без клавиатуры: стоять, вперёд, поворот, назад, стоять."""
+    """Test program without a keyboard: stand, forward, turn, backward, stand."""
     for t_end, cmd in [(2, (0, 0)), (6, (0.8, 0)), (9, (0.5, 1.0)), (12, (-0.5, 0)), (1e9, (0, 0))]:
         if t < t_end:
             return cmd
@@ -134,27 +134,27 @@ def main():
     agent_cfg = load_cfg_from_registry(task, "rsl_rl_cfg_entry_point")
     agent_cfg = cli_args.update_rsl_rl_cfg(agent_cfg, args_cli)
 
-    # --- один робот, команду задаём сами
+    # --- one robot, we set the command ourselves
     cmd_cfg = env_cfg.commands.base_velocity
-    cmd_cfg.resampling_time_range = (1.0e9, 1.0e9)  # никогда не менять команду случайно
+    cmd_cfg.resampling_time_range = (1.0e9, 1.0e9)  # never change the command randomly
     cmd_cfg.rel_standing_envs = 0.0
-    cmd_cfg.heading_command = False  # иначе Isaac сам пересчитывает поворот из "направления" и затирает клавиши
+    cmd_cfg.heading_command = False  # otherwise Isaac recomputes the turn from the "heading" and overwrites the keys
     cmd_cfg.debug_vis = True
-    env_cfg.episode_length_s = 1.0e6  # не сбрасывать по времени (только если упал)
-    # камера следует за роботом
+    env_cfg.episode_length_s = 1.0e6  # no reset by time (only after a fall)
+    # the camera follows the robot
     env_cfg.viewer.origin_type = "asset_root"
     env_cfg.viewer.asset_name = "robot"
     env_cfg.viewer.env_index = 0
     env_cfg.viewer.eye = (-2.5, -1.5, 1.3)
     env_cfg.viewer.lookat = (0.0, 0.0, 0.3)
 
-    # --- какую модель грузить (как в play.py)
+    # --- which model to load (as in play.py)
     log_root_path = os.path.abspath(os.path.join("logs", "rsl_rl", agent_cfg.experiment_name))
     if args_cli.checkpoint and os.path.isfile(args_cli.checkpoint):
         resume_path = retrieve_file_path(args_cli.checkpoint)
     else:
         resume_path = get_checkpoint_path(log_root_path, agent_cfg.load_run, agent_cfg.load_checkpoint)
-    print(f"[INFO] Модель: {resume_path}")
+    print(f"[INFO] Model: {resume_path}")
 
     env = gym.make(task, cfg=env_cfg)
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
@@ -171,20 +171,20 @@ def main():
     cmd_term = base_env.command_manager.get_term("base_velocity")
     robot = base_env.scene["robot"]
     dt = base_env.step_dt
-    scanner = base_env.scene.sensors.get("height_scanner")  # есть только в Rough
+    scanner = base_env.scene.sensors.get("height_scanner")  # exists only in Rough
 
     def height_above_ground():
         z = robot.data.root_pos_w[0, 2]
-        if scanner is not None:  # на неровной местности: относительно земли под роботом
+        if scanner is not None:  # on rough terrain: relative to the ground under the robot
             z = z - scanner.data.ray_hits_w[0, :, 2].mean()
         return z.item()
 
     kb = KeyboardCommand(args_cli.max_speed, args_cli.max_turn)
     use_demo = args_cli.demo or not kb.available
     if use_demo:
-        print("[INFO] Режим --demo: автоматическая программа движения.")
+        print("[INFO] --demo mode: automatic motion program.")
     else:
-        print(__doc__.split("Клавиши")[1].split("Как это работает")[0])
+        print(__doc__.split("Keys")[1].split("How it works")[0])
 
     follow = True
     obs = env.get_observations()
@@ -193,7 +193,7 @@ def main():
         while simulation_app.is_running():
             t = step * dt
             vx, wz = kb.update(dt, demo_target(t) if use_demo else None)
-            # Главная строка скрипта: подменяем команду, которую видит сеть (vx, vy, wz в системе корпуса).
+            # The key line of the script: replace the command the network sees (vx, vy, wz in the body frame).
             cmd_term.vel_command_b[:, 0] = vx
             cmd_term.vel_command_b[:, 1] = 0.0
             cmd_term.vel_command_b[:, 2] = wz
@@ -203,7 +203,7 @@ def main():
                 env.reset()
                 obs = env.get_observations()
                 kb.cmd = [0.0, 0.0]
-                print("[KEY] сброс робота")
+                print("[KEY] robot reset")
                 continue
             if kb.toggle_camera:
                 kb.toggle_camera = False
@@ -213,20 +213,20 @@ def main():
                         base_env.viewport_camera_controller.update_view_to_asset_root("robot")
                     else:
                         base_env.viewport_camera_controller.update_view_to_world()
-                print(f"[KEY] камера: {'за роботом' if follow else 'свободная'}")
+                print(f"[KEY] camera: {'following the robot' if follow else 'free'}")
 
             actions = policy(obs)
             obs, _, dones, _ = env.step(actions)
             if dones.any():
-                print("[INFO] робот упал -> сброс")
+                print("[INFO] robot fell -> reset")
 
-            if step % 25 == 0:  # раз в 0.5 с
+            if step % 25 == 0:  # every 0.5 s
                 v = robot.data.root_lin_vel_b[0]
                 w = robot.data.root_ang_vel_b[0]
                 print(
-                    f"команда vx={vx:+.2f} м/с wz={wz:+.2f} рад/с | факт vx={v[0].item():+.2f} wz={w[2].item():+.2f}"
-                    f" | высота над землёй={height_above_ground():.2f} м"
-                    f" | клавиши={sorted(kb.pressed) if kb.pressed else '-'}"
+                    f"command vx={vx:+.2f} m/s wz={wz:+.2f} rad/s | actual vx={v[0].item():+.2f} wz={w[2].item():+.2f}"
+                    f" | height above ground={height_above_ground():.2f} m"
+                    f" | keys={sorted(kb.pressed) if kb.pressed else '-'}"
                 )
             step += 1
             if use_demo and args_cli.headless and t > 14.0:

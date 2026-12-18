@@ -1,169 +1,169 @@
-# Как сделать своего двуногого колёсного робота для Isaac Sim / Isaac Lab
+# How to build your own two-legged wheeled robot for Isaac Sim / Isaac Lab
 
-Пошаговая инструкция от модели в **Fusion 360** до робота, который загружается и учится в **Isaac Lab**.
-Пример — робот из этого репозитория (`2_legged_wheel`): корпус, две ноги (бедро + голень) и по колесу на каждой ноге,
-6 суставов.
+Step by step from a **Fusion 360** model to a robot that loads and trains in **Isaac Lab**.
+The example is the robot from this repository (`2_legged_wheel`): a body, two legs (thigh + shank) and a wheel on each leg,
+6 joints.
 
-> За основу взят туториал [gholibqasobov/isaac_gym_tutorial — create_custom_robot.md](https://github.com/gholibqasobov/isaac_gym_tutorial/blob/main/docs/create_custom_robot.md)
-> (там 4-колёсная тележка). Здесь то же самое для **wheel-legged** робота и дальше — до Isaac Lab.
+> Based on the tutorial [gholibqasobov/isaac_gym_tutorial — create_custom_robot.md](https://github.com/gholibqasobov/isaac_gym_tutorial/blob/main/docs/create_custom_robot.md)
+> (a 4-wheel cart there). Here the same is done for a **wheel-legged** robot and carried on to Isaac Lab.
 
-![Готовый робот в позе стойки](images/custom_robot/09_stand_iso.png)
+![Finished robot in the standing pose](images/custom_robot/09_stand_iso.png)
 
-## Содержание
+## Contents
 
-1. [Что такое URDF и какой робот получится](#1-что-такое-urdf-и-какой-робот-получится)
-2. [Перед началом](#2-перед-началом)
-3. [Правила моделирования под URDF](#3-правила-моделирования-под-urdf)
-4. [Моделируем робота в Fusion 360](#4-моделируем-робота-в-fusion-360)
-5. [Компоненты](#5-компоненты-из-тел)
-6. [Суставы (joints)](#6-суставы-joints)
-7. [Материалы и массы](#7-материалы-и-массы)
-8. [Экспорт в URDF (fusion2urdf)](#8-экспорт-в-urdf-fusion2urdf)
-9. [Чистим URDF для Isaac Lab](#9-чистим-urdf-для-isaac-lab)
-10. [Описываем робота в Isaac Lab (ArticulationCfg)](#10-описываем-робота-в-isaac-lab-articulationcfg)
-11. [Проверка в Isaac Sim](#11-проверка-в-isaac-sim)
-12. [Частые ошибки](#12-частые-ошибки)
+1. [What URDF is and what robot we build](#1-what-urdf-is-and-what-robot-we-build)
+2. [Before you start](#2-before-you-start)
+3. [Modelling rules for URDF](#3-modelling-rules-for-urdf)
+4. [Modelling the robot in Fusion 360](#4-modelling-the-robot-in-fusion-360)
+5. [Components](#5-components-from-bodies)
+6. [Joints](#6-joints)
+7. [Materials and masses](#7-materials-and-masses)
+8. [Export to URDF (fusion2urdf)](#8-export-to-urdf-fusion2urdf)
+9. [Cleaning the URDF for Isaac Lab](#9-cleaning-the-urdf-for-isaac-lab)
+10. [Describing the robot in Isaac Lab (ArticulationCfg)](#10-describing-the-robot-in-isaac-lab-articulationcfg)
+11. [Checking in Isaac Sim](#11-checking-in-isaac-sim)
+12. [Common mistakes](#12-common-mistakes)
 
 ---
 
-## 1. Что такое URDF и какой робот получится
+## 1. What URDF is and what robot we build
 
-**URDF** (Unified Robot Description Format) — XML-файл, который описывает робота как дерево:
-**звенья** (`link`: геометрия, масса, инерция) соединены **суставами** (`joint`: тип, ось, пределы).
-Isaac Sim читает URDF, сам конвертирует его в USD и создаёт *articulation* — физическую модель робота.
+**URDF** (Unified Robot Description Format) is an XML file that describes a robot as a tree:
+**links** (`link`: geometry, mass, inertia) connected by **joints** (`joint`: type, axis, limits).
+Isaac Sim reads the URDF, converts it to USD and creates an *articulation*, the physical model of the robot.
 
-Наш робот — это перевёрнутый маятник на колёсах (как Ascento / Diablo):
+Our robot is an inverted pendulum on wheels (like Ascento / Diablo):
 
-| Звено | Что это | Сустав к родителю | Тип |
+| Link | What it is | Joint to parent | Type |
 |---|---|---|---|
-| `base_link` | корпус | — (корень) | — |
-| `left_thigh` / `right_thigh` | бедро | `*_hip_joint` | revolute (с пределами) |
-| `left_shank` / `right_shank` | голень | `*_knee_joint` | revolute (с пределами) |
-| `left_wheel` / `right_wheel` | колесо | `*_wheel_joint` | continuous (крутится бесконечно) |
+| `base_link` | body | — (root) | — |
+| `left_thigh` / `right_thigh` | thigh | `*_hip_joint` | revolute (with limits) |
+| `left_shank` / `right_shank` | shank | `*_knee_joint` | revolute (with limits) |
+| `left_wheel` / `right_wheel` | wheel | `*_wheel_joint` | continuous (spins without limit) |
 
-![Дерево звеньев и суставов](images/custom_robot/11_kinematic_tree.png)
+![Tree of links and joints](images/custom_robot/11_kinematic_tree.png)
 
-Главное отличие от тележки из исходного туториала: **ноги управляются по позиции** (PD-мотор держит угол),
-а **колёса — по скорости**. Плюс робот сам не стоит: без обученной политики он падает. Это нормально.
-
----
-
-## 2. Перед началом
-
-* **Autodesk Fusion 360** (бесплатная лицензия для студентов/хобби).
-* Базовое умение делать эскизы (Sketch) и выдавливание (Extrude).
-* Для Isaac: Ubuntu 22.04, NVIDIA GPU, установленные Isaac Sim 5.1 + Isaac Lab 2.3.2 (см. [README](../README.md#установка)).
-* Python 3 (для скрипта `make_isaac_urdf.py` Isaac не нужен).
+The main difference from the cart in the original tutorial: **the legs are position-controlled** (a PD motor holds the angle),
+and **the wheels are velocity-controlled**. Also, the robot cannot stand on its own: without a trained policy it falls. That is expected.
 
 ---
 
-## 3. Правила моделирования под URDF
+## 2. Before you start
 
-Экспортёр `fusion2urdf` превращает **компоненты** Fusion в звенья, а **суставы** Fusion — в суставы URDF.
-Поэтому:
-
-1. **Каждая подвижная часть — отдельное тело**, потом отдельный компонент. У нас 7: корпус, 2 бедра, 2 голени, 2 колеса.
-2. **Корпус обязательно называется `base_link`** — экспортёр ищет корень по этому имени.
-3. **Никаких вложенных компонентов** (компонент внутри компонента): все 7 лежат прямо в корне дизайна.
-4. **Тела — в компоненты** (`Create Components from Bodies`): URDF не знает про «тела», только про звенья.
-5. **Суставы — между компонентами**, тип `Revolute` (для колеса тоже revolute, в URDF сделаем `continuous`).
-   При создании сустава: **Component 1 = ребёнок** (то, что крутится), **Component 2 = родитель**.
-6. **Материал** на каждом компоненте: из него Fusion считает массу и инерцию.
-7. **Ось вращения ноги — общая ось X** (в Fusion), все оси бедра, колена и колеса параллельны.
-   Тогда нога двигается в одной плоскости, а сустав в URDF получает ось `±1 0 0`.
-8. Моделируй ногу в **сложенной** позе (нога горизонтально, колесо на оси бедра) — так проще ставить суставы,
-   а нулевые углы суставов = эта поза. Позу стойки зададим позже в Isaac Lab.
+* **Autodesk Fusion 360** (free licence for students/hobbyists).
+* Basic sketching (Sketch) and extrusion (Extrude).
+* For Isaac: Ubuntu 22.04, an NVIDIA GPU, Isaac Sim 5.1 + Isaac Lab 2.3.2 installed (see [SETUP.md](SETUP.md)).
+* Python 3 (the `make_isaac_urdf.py` script does not need Isaac).
 
 ---
 
-## 4. Моделируем робота в Fusion 360
+## 3. Modelling rules for URDF
 
-Единицы — **мм**, ось Z вверх. Робот смотрит вперёд по **+Y** (это потом развернём для Isaac, см. шаг 9).
+The `fusion2urdf` exporter turns Fusion **components** into links and Fusion **joints** into URDF joints.
+Therefore:
 
-### 4.1 Корпус
+1. **Every moving part is a separate body**, later a separate component. We have 7: body, 2 thighs, 2 shanks, 2 wheels.
+2. **The body must be named `base_link`**: the exporter finds the root by this name.
+3. **No nested components** (a component inside a component): all 7 sit directly in the design root.
+4. **Bodies become components** (`Create Components from Bodies`): URDF knows nothing about "bodies", only links.
+5. **Joints go between components**, type `Revolute` (the wheel too; we make it `continuous` in the URDF).
+   When creating a joint: **Component 1 = child** (the part that rotates), **Component 2 = parent**.
+6. **A material** on every component: Fusion computes mass and inertia from it.
+7. **The leg rotation axis is the common X axis** (in Fusion): the hip, knee and wheel axes are all parallel.
+   The leg then moves in one plane, and the URDF joint gets the axis `±1 0 0`.
+8. Model the leg in the **folded** pose (leg horizontal, wheel on the hip axis): joints are easier to place,
+   and zero joint angles = this pose. The standing pose is set later in Isaac Lab.
 
-1. Sketch на плоскости **XY**: прямоугольник **160 × 260 мм** по центру (Center Rectangle).
+---
 
-   ![Эскиз корпуса 160×260](images/custom_robot/01_sketch_body.png)
+## 4. Modelling the robot in Fusion 360
 
-2. **Extrude** (E) на **140 мм** вверх — **New Body**.
-3. На боковой грани — Sketch, окружность **Ø260 мм**, и Extrude → **Cut**, чтобы скруглить переднюю и заднюю стенки
-   (необязательно, это просто форма).
+Units: **mm**, Z axis up. The robot faces **+Y** (we rotate it for Isaac later, see step 9).
 
-   ![Корпус и вырез Ø260](images/custom_robot/02_body_extrude.png)
+### 4.1 Body
 
-### 4.2 Оси бёдер (точки крепления ног)
+1. Sketch on the **XY** plane: a **160 × 260 mm** rectangle, centred (Center Rectangle).
 
-На каждой боковой грани (X = ±80 мм) Sketch → окружность **Ø110 мм** в точке, где будет ось бедра
-(у нас на высоте **70 мм** от низа корпуса) → Extrude **25 мм** наружу, операция **Join**.
+   ![Body sketch 160×260](images/custom_robot/01_sketch_body.png)
 
-![Оси бёдер на корпусе](images/custom_robot/03_hip_axles.png)
+2. **Extrude** (E) **140 mm** up as a **New Body**.
+3. On a side face: Sketch a **Ø260 mm** circle and Extrude → **Cut** to round the front and rear walls
+   (optional, purely cosmetic).
 
-> Центр этой окружности = будущая ось `hip_joint`. Запомни её координаты: X = ±105 мм, Z = 70 мм.
+   ![Body and the Ø260 cut](images/custom_robot/02_body_extrude.png)
 
-### 4.3 Бедро
+### 4.2 Hip axles (leg mounting points)
 
-1. На торце оси бедра — Sketch: окружность Ø110 (вокруг оси бедра) и окружность **Ø80** на расстоянии **300 мм**
-   назад (−Y) — это ось колена. Соедини их касательными линиями — получится «капля».
+On each side face (X = ±80 mm): Sketch → a **Ø110 mm** circle where the hip axis will be
+(in our case **70 mm** above the bottom of the body) → Extrude **25 mm** outwards, operation **Join**.
 
-   ![Эскиз бедра: Ø110 — 300 мм — Ø80](images/custom_robot/04_thigh_sketch.png)
+![Hip axles on the body](images/custom_robot/03_hip_axles.png)
 
-2. Extrude **60 мм** (40 + 20) наружу — **New Body** (не Join! бедро — отдельная деталь).
-3. На внешней стороне колена — небольшой выступ-ось Ø80, 10 мм (Join к бедру) — ось колена.
+> The centre of this circle is the future `hip_joint` axis. Remember its coordinates: X = ±105 mm, Z = 70 mm.
 
-   ![Левое бедро](images/custom_robot/05_thigh.png)
+### 4.3 Thigh
 
-### 4.4 Голень и колесо
+1. On the end face of the hip axle: Sketch a Ø110 circle (around the hip axis) and a **Ø80** circle **300 mm**
+   back (−Y): this is the knee axis. Connect them with tangent lines to get a "teardrop".
 
-1. На торце колена — Sketch: окружность Ø90 вокруг оси колена и Ø90 на расстоянии **300 мм** вперёд
-   (+Y) — то есть обратно, на ось бедра. Соедини касательными → Extrude **30 мм** — **New Body** (голень).
-2. Ось колеса: Sketch Ø90 на торце голени → Extrude **10 мм** — **Join**.
-3. Колесо: Sketch окружность **Ø156 мм** (радиус 78 мм) на оси колеса → Extrude **40 мм** — **New Body**.
+   ![Thigh sketch: Ø110 — 300 mm — Ø80](images/custom_robot/04_thigh_sketch.png)
 
-   ![Эскиз колеса Ø156 — на одной оси с бедром](images/custom_robot/06_wheel_sketch.png)
+2. Extrude **60 mm** (40 + 20) outwards as a **New Body** (not Join! the thigh is a separate part).
+3. On the outer side of the knee: a small Ø80 × 10 mm boss (Join to the thigh), the knee axle.
 
-В сложенной позе колесо оказывается **на одной оси с бедром** — это удобно: нулевые углы суставов = «нога сложена».
+   ![Left thigh](images/custom_robot/05_thigh.png)
 
-4. Повтори 4.3–4.4 для второй ноги (зеркально: X → −X). Можно скопировать тела (Copy/Paste + Move/Mirror).
+### 4.4 Shank and wheel
 
-   ![Правая нога: бедро, голень, колесо](images/custom_robot/07_right_leg.png)
+1. On the knee end face: Sketch a Ø90 circle around the knee axis and another Ø90 **300 mm** forward
+   (+Y), i.e. back onto the hip axis. Connect them with tangents → Extrude **30 mm** as a **New Body** (shank).
+2. Wheel axle: Sketch Ø90 on the shank end face → Extrude **10 mm**, **Join**.
+3. Wheel: Sketch a **Ø156 mm** circle (radius 78 mm) on the wheel axle → Extrude **40 mm** as a **New Body**.
 
-### 4.5 Итог по телам
+   ![Wheel sketch Ø156, on the same axis as the hip](images/custom_robot/06_wheel_sketch.png)
 
-Должно получиться **7 тел**. Переименуй их в Browser → Bodies:
+In the folded pose the wheel ends up **on the same axis as the hip**. This is convenient: zero joint angles = "leg folded".
 
-| Тело | Новое имя |
+4. Repeat 4.3–4.4 for the second leg (mirrored: X → −X). You can copy the bodies (Copy/Paste + Move/Mirror).
+
+   ![Right leg: thigh, shank, wheel](images/custom_robot/07_right_leg.png)
+
+### 4.5 Bodies summary
+
+You should have **7 bodies**. Rename them in Browser → Bodies:
+
+| Body | New name |
 |---|---|
-| корпус | `base_link` |
-| левое / правое бедро | `left_up`, `right_up` |
-| левая / правая голень | `left_low`, `right_low` |
-| левое / правое колесо | `left_wheel`, `right_wheel` |
+| body | `base_link` |
+| left / right thigh | `left_up`, `right_up` |
+| left / right shank | `left_low`, `right_low` |
+| left / right wheel | `left_wheel`, `right_wheel` |
 
-> Можно сразу давать имена в стиле Isaac (`left_thigh`, `left_shank`), тогда в шаге 9 не придётся
-> переименовывать звенья. В этом репозитории оставлены имена из CAD, а переименование делает скрипт.
-
----
-
-## 5. Компоненты из тел
-
-В Browser: правый клик на папке **Bodies** → **Create Components from Bodies**.
-Получится 7 компонентов: `base_link:1`, `left_up:1`, `left_low:1`, `left_wheel:1`, `right_up:1`, `right_low:1`, `right_wheel:1`.
-
-Экспортёр уберёт `:1` и добавит `_1`: `left_up:1` → звено `left_up_1`, меш `left_up_1.stl`.
-
-Проверь, что **ни один компонент не Grounded** (не закреплён) и что они не вложены друг в друга.
+> You can use Isaac-style names right away (`left_thigh`, `left_shank`); then step 9 does not need
+> to rename the links. This repository keeps the CAD names, and the script renames them.
 
 ---
 
-## 6. Суставы (joints)
+## 5. Components from bodies
 
-**J** (Assemble → Joint). Для каждого сустава:
+In the Browser: right-click the **Bodies** folder → **Create Components from Bodies**.
+You get 7 components: `base_link:1`, `left_up:1`, `left_low:1`, `left_wheel:1`, `right_up:1`, `right_low:1`, `right_wheel:1`.
 
-* **Component 1** — ребёнок: выбери центр окружности оси на детали, которая крутится;
-* **Component 2** — родитель: тот же центр на детали, к которой она крепится;
-* **Motion → Revolute**, ось — вдоль **X**.
+The exporter strips `:1` and appends `_1`: `left_up:1` → link `left_up_1`, mesh `left_up_1.stl`.
 
-| Сустав Fusion | Ребёнок (Comp 1) | Родитель (Comp 2) | Имя в URDF |
+Check that **no component is Grounded** (fixed) and that none is nested inside another.
+
+---
+
+## 6. Joints
+
+**J** (Assemble → Joint). For each joint:
+
+* **Component 1** — child: pick the centre of the axle circle on the part that rotates;
+* **Component 2** — parent: the same centre on the part it is attached to;
+* **Motion → Revolute**, axis along **X**.
+
+| Fusion joint | Child (Comp 1) | Parent (Comp 2) | Name in URDF |
 |---|---|---|---|
 | Revolute 1 | `left_up` | `base_link` | `left_hip_joint` |
 | Revolute 5 | `left_low` | `left_up` | `left_knee_joint` |
@@ -172,258 +172,258 @@ Isaac Sim читает URDF, сам конвертирует его в USD и с
 | Revolute 8 | `right_low` | `right_up` | `right_knee_joint` |
 | Revolute 9 | `right_wheel` | `right_low` | `right_wheel_joint` |
 
-![Все 6 суставов (стрелки — оси вращения)](images/custom_robot/08_joints.png)
+![All 6 joints (arrows are the rotation axes)](images/custom_robot/08_joints.png)
 
-> 💡 Переименуй суставы прямо в Fusion (`Revolute 1` → `left_hip_joint` и т.д.) — тогда в URDF сразу будут понятные имена.
+> Tip: rename the joints in Fusion (`Revolute 1` → `left_hip_joint`, etc.); the URDF then gets readable names right away.
 
-**Проверка:** выдели сустав → *Drive Joints* и покрути. Если поставить бедро на **−49°** и колено на **+97°**
-(левая нога; правая — с обратными знаками), робот встанет в стойку, колесо окажется ровно под бедром:
+**Check:** select a joint → *Drive Joints* and rotate it. With the hip at **−49°** and the knee at **+97°**
+(left leg; the right leg uses the opposite signs), the robot takes the standing pose with the wheel exactly under the hip:
 
-![Поза стойки, вид сбоку](images/custom_robot/10_stand_side.png)
+![Standing pose, side view](images/custom_robot/10_stand_side.png)
 
-⚠ Обрати внимание: у левой ноги ось сустава **−X**, у правой **+X** (зеркально). Поэтому одинаковая поза
-ног = **противоположные знаки углов** (`left = −right`). Не сохраняй модель в позе стойки — верни суставы в 0
-перед экспортом.
-
----
-
-## 7. Материалы и массы
-
-Правый клик на компоненте → **Physical Material** и перетащи материал. Fusion по нему считает массу, центр масс и
-инерцию, а экспортёр пишет их в URDF (`<inertial>`).
-
-⚠ **Главная ловушка:** модель сплошная. Если поставить сталь на всё, получится **96 кг**
-(корпус 47 кг, каждое бедро 10.7 кг…). Реальный робот весит ~15 кг: детали полые, внутри аккумулятор и электроника.
-
-Есть два варианта:
-* подобрать материал/плотность так, чтобы масса каждой детали была реальной;
-* (как в этом репо) оставить что есть, а реальные массы прописать в `REAL_MASS` в
-  [`scripts/tools/make_isaac_urdf.py`](../scripts/tools/make_isaac_urdf.py) — скрипт масштабирует массу и инерцию.
-
-Сейчас стоят оценки: корпус 8 кг, бедро 1.2 кг, голень 0.6 кг, колесо с мотором 1.5 кг (всего 14.6 кг).
-**Взвесь реальные детали и впиши их туда.**
+⚠ Note: the left leg's joint axis is **−X**, the right leg's is **+X** (mirrored). So the same leg pose means
+**opposite angle signs** (`left = −right`). Do not save the model in the standing pose: return the joints to 0
+before exporting.
 
 ---
 
-## 8. Экспорт в URDF (fusion2urdf)
+## 7. Materials and masses
 
-### Установка аддона
+Right-click a component → **Physical Material** and drag a material onto it. Fusion computes mass, centre of mass and
+inertia from it, and the exporter writes them into the URDF (`<inertial>`).
 
-1. Открой <https://github.com/syuntoku14/fusion2urdf> → **Code → Download ZIP**, распакуй.
-2. Скопируй папку `URDF_Exporter` в папку скриптов Fusion.
+⚠ **The main trap:** the model is solid. With steel on everything you get **96 kg**
+(body 47 kg, each thigh 10.7 kg…). The real robot weighs ~15 kg: the parts are hollow, with a battery and electronics inside.
+
+Two options:
+* choose a material/density so that every part has its real mass;
+* (as in this repository) keep what you have and write the real masses into `REAL_MASS` in
+  [`scripts/tools/make_isaac_urdf.py`](../scripts/tools/make_isaac_urdf.py): the script rescales mass and inertia.
+
+The current values are estimates: body 8 kg, thigh 1.2 kg, shank 0.6 kg, wheel with motor 1.5 kg (14.6 kg in total).
+**Weigh the real parts and put the numbers there.**
+
+---
+
+## 8. Export to URDF (fusion2urdf)
+
+### Installing the add-in
+
+1. Open <https://github.com/syuntoku14/fusion2urdf> → **Code → Download ZIP**, unpack it.
+2. Copy the `URDF_Exporter` folder into the Fusion scripts folder.
 
    Windows (PowerShell):
    ```powershell
-   cd <путь к fusion2urdf>
+   cd <path to fusion2urdf>
    Copy-Item ".\URDF_Exporter\" -Destination "${env:APPDATA}\Autodesk\Autodesk Fusion 360\API\Scripts\" -Recurse
    ```
    macOS:
    ```bash
-   cd <путь к fusion2urdf>
+   cd <path to fusion2urdf>
    cp -r ./URDF_Exporter "$HOME/Library/Application Support/Autodesk/Autodesk Fusion 360/API/Scripts/"
    ```
 
-### Экспорт
+### Export
 
 1. Fusion → **Utilities → Add-Ins → Scripts and Add-Ins**.
-2. Выбери **URDF_Exporter** → **Run** → выбери папку для экспорта.
-3. Дождись сообщения об успехе.
+2. Select **URDF_Exporter** → **Run** → choose the export folder.
+3. Wait for the success message.
 
-Получится ROS-пакет `<имя>_description`:
+You get a ROS package `<name>_description`:
 
 ```
 wheel_legged_description/
 ├── urdf/
-│   ├── wheel_legged.xacro    # звенья + суставы + инерция   ← главное
+│   ├── wheel_legged.xacro    # links + joints + inertia   ← the main file
 │   ├── materials.xacro
-│   ├── wheel_legged.trans    # трансмиссии (для ROS control)
+│   ├── wheel_legged.trans    # transmissions (for ROS control)
 │   └── wheel_legged.gazebo
-├── meshes/*.stl              # по одному STL на звено, в мм (scale 0.001)
+├── meshes/*.stl              # one STL per link, in mm (scale 0.001)
 └── launch/                   # display.launch (rviz), gazebo.launch
 ```
 
-Положи его в `robot_description/` этого репозитория (у нас: `robot_description/wheel_legged_description/`).
+Put it into `robot_description/` of this repository (here: `robot_description/wheel_legged_description/`).
 
-Что сделал экспортёр:
-* все суставы стали `type="continuous"` (без пределов);
-* `<origin>` каждого сустава — положение оси относительно родителя (например, `left_hip_joint`: `-0.105 0 0.07`);
-* пути к мешам — `package://wheel_legged_description/meshes/...` (нужен ROS).
+What the exporter did:
+* every joint became `type="continuous"` (no limits);
+* each joint's `<origin>` is the axis position relative to the parent (for example `left_hip_joint`: `-0.105 0 0.07`);
+* mesh paths are `package://wheel_legged_description/meshes/...` (needs ROS).
 
-> Хочешь посмотреть модель в ROS: `roslaunch wheel_legged_description display.launch` (rviz + слайдеры суставов).
+> To view the model in ROS: `roslaunch wheel_legged_description display.launch` (rviz + joint sliders).
 
 ---
 
-## 9. Чистим URDF для Isaac Lab
+## 9. Cleaning the URDF for Isaac Lab
 
-Сырой xacro в Isaac **работать будет плохо**. Скрипт [`scripts/tools/make_isaac_urdf.py`](../scripts/tools/make_isaac_urdf.py)
-делает из него правильный URDF (обычный Python, Isaac не нужен):
+The raw xacro **works poorly** in Isaac. The script [`scripts/tools/make_isaac_urdf.py`](../scripts/tools/make_isaac_urdf.py)
+turns it into a proper URDF (plain Python, no Isaac needed):
 
 ```bash
 python3 scripts/tools/make_isaac_urdf.py
-# -> source/wheel_legged/wheel_legged/assets/urdf/wheel_legged.urdf  (+ меши в assets/meshes)
+# -> source/wheel_legged/wheel_legged/assets/urdf/wheel_legged.urdf  (+ meshes in assets/meshes)
 ```
 
-Что он исправляет и зачем:
+What it fixes and why:
 
-| # | Проблема в экспорте | Что делает скрипт |
+| # | Problem in the export | What the script does |
 |---|---|---|
-| 1 | все суставы `continuous` | бедро и колено → `revolute` с пределами (`JOINT_MAP`), колёса остаются `continuous` |
-| 2 | в CAD «вперёд» = **+Y**, а Isaac Lab считает «вперёд» = **+X** (`lin_vel_x`, награды) | добавляет корень `base`, повёрнутый на **−90°** вокруг Z; `base_link` приклеен к нему fixed-суставом |
-| 3 | колесо — многогранный меш, катится «ступеньками» | коллизия колеса → **сфера R = 78 мм** |
-| 4 | массы из сплошной стали (96 кг) | ставит `REAL_MASS` и пропорционально масштабирует инерцию |
-| 5 | пути `package://` | относительные `../meshes/...`, меши копируются в пакет |
-| 6 | имена CAD (`left_up_1`) | понятные имена звеньев (`left_thigh`, `LINK_MAP`) |
+| 1 | every joint is `continuous` | hip and knee → `revolute` with limits (`JOINT_MAP`), wheels stay `continuous` |
+| 2 | in CAD "forward" = **+Y**, Isaac Lab treats "forward" = **+X** (`lin_vel_x`, rewards) | adds a root `base` rotated by **−90°** around Z; `base_link` is attached to it by a fixed joint |
+| 3 | the wheel is a faceted mesh and rolls in "steps" | wheel collision → **sphere R = 78 mm** |
+| 4 | masses of solid steel (96 kg) | sets `REAL_MASS` and rescales inertia proportionally |
+| 5 | `package://` paths | relative `../meshes/...`, meshes are copied into the package |
+| 6 | CAD names (`left_up_1`) | readable link names (`left_thigh`, `LINK_MAP`) |
 
-![Оси: CAD vs Isaac](images/custom_robot/12_frames_cad_vs_isaac.png)
+![Axes: CAD vs Isaac](images/custom_robot/12_frames_cad_vs_isaac.png)
 
-![Коллизия колеса: меш vs сфера](images/custom_robot/14_wheel_collision.png)
+![Wheel collision: mesh vs sphere](images/custom_robot/14_wheel_collision.png)
 
-**Для своего робота поменяй в скрипте:**
+**For your own robot, change in the script:**
 
 ```python
-JOINT_MAP = {   # имя_в_xacro: (имя_в_Isaac, тип, нижний, верхний, effort, velocity)
+JOINT_MAP = {   # name_in_xacro: (name_in_Isaac, type, lower, upper, effort, velocity)
     "left_hip_joint":  ("left_hip_joint",  "revolute", -2.6, 0.3, 200.0, 20.0),
     ...
 }
 LINK_MAP  = {"left_up_1": "left_thigh", ...}
-REAL_MASS = {"base_link": 8.0, "left_up_1": 1.2, ...}   # кг
-WHEEL_RADIUS = 0.078                                     # м
-WHEEL_CENTER = {"left_wheel_1": (-0.02, 0, 0), ...}      # центр колеса в системе звена колеса
+REAL_MASS = {"base_link": 8.0, "left_up_1": 1.2, ...}   # kg
+WHEEL_RADIUS = 0.078                                     # m
+WHEEL_CENTER = {"left_wheel_1": (-0.02, 0, 0), ...}      # wheel centre in the wheel link frame
 ```
 
-Пределы суставов подбирай так, чтобы в них входила поза стойки и не было самопересечений
-(посмотри, при каких углах детали упираются, в Fusion через *Drive Joints*).
+Choose joint limits so that they include the standing pose and avoid self-collisions
+(in Fusion, use *Drive Joints* to see at which angles the parts collide).
 
-> Изменил CAD → заново экспорт → заново `make_isaac_urdf.py`. Сгенерированный `wheel_legged.urdf` руками не правь.
+> Changed the CAD → export again → run `make_isaac_urdf.py` again. Do not edit the generated `wheel_legged.urdf` by hand.
 
 ---
 
-## 10. Описываем робота в Isaac Lab (ArticulationCfg)
+## 10. Describing the robot in Isaac Lab (ArticulationCfg)
 
-Файл [`source/wheel_legged/wheel_legged/robots/wheel_legged_robot.py`](../source/wheel_legged/wheel_legged/robots/wheel_legged_robot.py) —
-единственное место, где Isaac Lab узнаёт про робота. Три части:
+The file [`source/wheel_legged/wheel_legged/robots/wheel_legged_robot.py`](../source/wheel_legged/wheel_legged/robots/wheel_legged_robot.py)
+is the only place where Isaac Lab learns about the robot. It has three parts:
 
-### 10.1 Откуда грузить (`spawn`)
+### 10.1 Where to load from (`spawn`)
 
 ```python
 spawn=sim_utils.UrdfFileCfg(
     asset_path=URDF_PATH,
-    fix_base=False,               # робот свободный (не прибит к миру)
-    merge_fixed_joints=True,      # base_link сольётся с корнем base
-    activate_contact_sensors=True,# нужно, чтобы ловить падение (корпус коснулся земли)
+    fix_base=False,               # the robot is free (not pinned to the world)
+    merge_fixed_joints=True,      # base_link is merged into the root base
+    activate_contact_sensors=True,# needed to detect a fall (body touched the ground)
     collider_type="convex_hull",
     self_collision=False,
-    joint_drive=...PDGainsCfg(stiffness=0.0, damping=0.0),  # усиления — в actuators ниже
+    joint_drive=...PDGainsCfg(stiffness=0.0, damping=0.0),  # gains are set in actuators below
 )
 ```
 
-Isaac сам конвертирует URDF в USD и кэширует его.
+Isaac converts the URDF to USD and caches it.
 
-### 10.2 Начальная поза (`init_state`)
+### 10.2 Initial pose (`init_state`)
 
-Поза стойки считается из геометрии ноги (бедро 0.30 м, голень 0.30 м, колесо под бедром на 0.45 м):
+The standing pose is computed from the leg geometry (thigh 0.30 m, shank 0.30 m, wheel 0.45 m under the hip):
 
-![Геометрия стойки](images/custom_robot/13_stand_pose_geometry.png)
+![Standing pose geometry](images/custom_robot/13_stand_pose_geometry.png)
 
-Все числа — константы вверху файла, меняешь только их:
+All numbers are constants at the top of the file; change only them:
 
 ```python
-THIGH_LEN = 0.30            # бедро: ось бедра -> ось колена, м
-SHANK_LEN = 0.30            # голень: ось колена -> ось колеса, м
-WHEEL_RADIUS = 0.078        # м
-HIP_HEIGHT_IN_BASE = 0.07   # ось бедра над низом корпуса, м
-STAND_LEG_LEN = 0.45        # бедро -> колесо в стойке (колесо ровно под бедром), м
+THIGH_LEN = 0.30            # thigh: hip axis -> knee axis, m
+SHANK_LEN = 0.30            # shank: knee axis -> wheel axis, m
+WHEEL_RADIUS = 0.078        # m
+HIP_HEIGHT_IN_BASE = 0.07   # hip axis above the bottom of the body, m
+STAND_LEG_LEN = 0.45        # hip -> wheel when standing (wheel exactly under the hip), m
 
-# дальше всё считается само (теорема косинусов):
-HIP_STAND  = ...            # 0.848 рад
-KNEE_STAND = ...            # -1.696 рад
-STAND_HEIGHT = STAND_LEG_LEN - HIP_HEIGHT_IN_BASE + WHEEL_RADIUS   # 0.458 м
+# everything else is computed (law of cosines):
+HIP_STAND  = ...            # 0.848 rad
+KNEE_STAND = ...            # -1.696 rad
+STAND_HEIGHT = STAND_LEG_LEN - HIP_HEIGHT_IN_BASE + WHEEL_RADIUS   # 0.458 m
 
 init_state=ArticulationCfg.InitialStateCfg(
-    pos=(0.0, 0.0, STAND_HEIGHT + 0.02),          # +2 см, чтобы не появиться в полу
+    pos=(0.0, 0.0, STAND_HEIGHT + 0.02),          # +2 cm so the robot does not spawn inside the floor
     joint_pos={
         "right_hip_joint":  HIP_STAND,  "right_knee_joint":  KNEE_STAND,
-        "left_hip_joint":  -HIP_STAND,  "left_knee_joint":  -KNEE_STAND,   # зеркальные оси!
+        "left_hip_joint":  -HIP_STAND,  "left_knee_joint":  -KNEE_STAND,   # mirrored axes!
         ".*_wheel_joint": 0.0,
     },
 )
 ```
 
-### 10.3 Моторы (`actuators`)
+### 10.3 Motors (`actuators`)
 
 ```python
-LEG_EFFORT_LIMIT = 24.0      # Нм (пик)          ноги: держат УГОЛ (PD)
-LEG_VELOCITY_LIMIT = 30.0    # рад/с
+LEG_EFFORT_LIMIT = 24.0      # Nm (peak)          legs: hold an ANGLE (PD)
+LEG_VELOCITY_LIMIT = 30.0    # rad/s
 LEG_STIFFNESS = 80.0         # Kp
 LEG_DAMPING = 2.0            # Kd
 
-WHEEL_EFFORT_LIMIT = 10.0    # Нм                колёса: держат СКОРОСТЬ
-WHEEL_VELOCITY_LIMIT = 40.0  # рад/с
-WHEEL_DAMPING = 1.0          # stiffness = 0 -> чистый регулятор скорости
+WHEEL_EFFORT_LIMIT = 10.0    # Nm                 wheels: hold a VELOCITY
+WHEEL_VELOCITY_LIMIT = 40.0  # rad/s
+WHEEL_DAMPING = 1.0          # stiffness = 0 -> pure velocity controller
 ```
 
-⚠ Пределы момента и скорости бери **из даташита своих моторов**. Если в симуляции моторы сильнее реальных,
-обученная политика на железе не заработает.
+⚠ Take the torque and velocity limits **from your motors' datasheet**. If the simulated motors are stronger than the real ones,
+the trained policy will not work on hardware.
 
-### 10.4 Задача
+### 10.4 The task
 
-Робот подключается к среде в `tasks/locomotion/flat_env_cfg.py` (`scene.robot = WHEEL_LEGGED_CFG...`),
-а задачи регистрируются в `tasks/locomotion/__init__.py` (`WheelLegged-Flat-v0` и т.д.).
-Для нового робота обычно хватает поменять `robots/wheel_legged_robot.py`; имена суставов в среде заданы
-регулярками (`.*_hip_joint`, `.*_wheel_joint`), поэтому их удобно сохранить.
+The robot is plugged into the environment in `tasks/locomotion/flat_env_cfg.py` (`scene.robot = WHEEL_LEGGED_CFG...`),
+and the tasks are registered in `tasks/locomotion/__init__.py` (`WheelLegged-Flat-v0`, etc.).
+For a new robot it is usually enough to change `robots/wheel_legged_robot.py`; joint names in the environment are given
+as regular expressions (`.*_hip_joint`, `.*_wheel_joint`), so it is convenient to keep them.
 
 ---
 
-## 11. Проверка в Isaac Sim
+## 11. Checking in Isaac Sim
 
 ```bash
 source ~/env_isaaclab/bin/activate
 cd ~/wheel-legged-isaaclab
-pip install -e source/wheel_legged          # один раз
-python scripts/tools/check_robot.py         # с окном
-python scripts/tools/check_robot.py --headless   # только текст
-python scripts/tools/check_robot.py --hang       # робот подвешен: проверить знаки углов ног
+pip install -e source/wheel_legged          # once
+python scripts/tools/check_robot.py         # with a window
+python scripts/tools/check_robot.py --headless   # text only
+python scripts/tools/check_robot.py --hang       # robot hanging: check the leg angle signs
 ```
 
-Скрипт печатает суставы, звенья, пределы, массы и высоту корпуса. Должно быть:
+The script prints joints, links, limits, masses and the body height. You should see:
 
-* 6 суставов `*_hip_joint`, `*_knee_joint`, `*_wheel_joint` (порядок Isaac выбирает сам);
-* `TOTAL MASS` ≈ сумме `REAL_MASS` (сейчас 14.6 кг);
+* 6 joints `*_hip_joint`, `*_knee_joint`, `*_wheel_joint` (Isaac chooses the order);
+* `TOTAL MASS` ≈ the sum of `REAL_MASS` (currently 14.6 kg);
 * `action dim: 6`;
-* `base z` в начале ≈ 0.46–0.48 м.
+* `base z` at the start ≈ 0.46–0.48 m.
 
-Что проверить глазами:
-* робот появляется **над** полом в позе стойки, колёса касаются земли;
-* «вперёд» робота смотрит по красной оси **+X**;
-* **через ~1 с робот падает** — это нормально: он перевёрнутый маятник, а политики ещё нет;
-* масса ≈ реальной (не 96 кг!).
+What to check visually:
+* the robot appears **above** the floor in the standing pose, the wheels touch the ground;
+* the robot's "forward" points along the red **+X** axis;
+* **after ~1 s the robot falls**: that is expected, it is an inverted pendulum and there is no policy yet;
+* the mass is close to the real one (not 96 kg!).
 
-Если всё так — можно учить:
+If all of that holds, you can train:
 
 ```bash
 python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless
 ```
 
-Дальше — см. [README](../README.md#команды), [SCRIPTS.md](SCRIPTS.md) (все скрипты) и
-[YOUR_ROBOT.md](YOUR_ROBOT.md) (краткий чек-лист, если URDF уже есть).
+Next: [README](../README.md#commands), [SCRIPTS.md](SCRIPTS.md) (all scripts) and
+[YOUR_ROBOT.md](YOUR_ROBOT.md) (a short checklist if you already have a URDF).
 
 ---
 
-## 12. Частые ошибки
+## 12. Common mistakes
 
-| Симптом | Причина | Что сделать |
+| Symptom | Cause | What to do |
 |---|---|---|
-| экспортёр падает / пропускает детали | вложенные компоненты или нет `base_link` | все компоненты в корне, корпус = `base_link` |
-| деталь «прилипла» к соседней | тела слились при Extrude (Join вместо New Body) | каждая деталь — New Body |
-| сустав крутит не то | перепутаны Component 1 / 2 | Comp 1 = ребёнок, Comp 2 = родитель |
-| робот весит ~96 кг, моторы не держат | материал «сталь» на сплошных деталях | `REAL_MASS` в `make_isaac_urdf.py` |
-| ноги выворачиваются не в ту сторону | знак угла у зеркальной ноги | `left = −right` для бедра и колена |
-| робот едет боком | не повёрнут корень (CAD +Y ≠ Isaac +X) | корень `base` с `rpy="0 0 -π/2"` (делает скрипт) |
-| колесо подпрыгивает при езде | коллизия-меш колеса | сфера R = радиус колеса (делает скрипт) |
-| робот проваливается / взлетает при старте | неправильный `STAND_HEIGHT` или поза | пересчитай высоту, `pos.z = STAND_HEIGHT + 0.02` |
-| сразу падает даже при обучении | моторы слабые / толчки сильные | `check_robot.py`; ↑ `WHEEL_EFFORT_LIMIT`; ослабь `push_robot` |
+| the exporter crashes / skips parts | nested components or no `base_link` | all components in the root, body = `base_link` |
+| a part is "stuck" to its neighbour | bodies merged during Extrude (Join instead of New Body) | every part is a New Body |
+| a joint rotates the wrong part | Component 1 / 2 swapped | Comp 1 = child, Comp 2 = parent |
+| the robot weighs ~96 kg, the motors cannot hold it | "steel" on solid parts | `REAL_MASS` in `make_isaac_urdf.py` |
+| legs bend the wrong way | angle sign on the mirrored leg | `left = −right` for hip and knee |
+| the robot drives sideways | root not rotated (CAD +Y ≠ Isaac +X) | root `base` with `rpy="0 0 -π/2"` (the script does it) |
+| the wheel bounces while driving | mesh wheel collision | sphere R = wheel radius (the script does it) |
+| the robot sinks / jumps at spawn | wrong `STAND_HEIGHT` or pose | recompute the height, `pos.z = STAND_HEIGHT + 0.02` |
+| falls immediately even during training | weak motors / strong pushes | `check_robot.py`; ↑ `WHEEL_EFFORT_LIMIT`; weaker `push_robot` |
 
 ---
 
-**Источники:** [isaac_gym_tutorial](https://github.com/gholibqasobov/isaac_gym_tutorial),
+**Sources:** [isaac_gym_tutorial](https://github.com/gholibqasobov/isaac_gym_tutorial),
 [fusion2urdf](https://github.com/syuntoku14/fusion2urdf), [Isaac Lab](https://github.com/isaac-sim/IsaacLab).

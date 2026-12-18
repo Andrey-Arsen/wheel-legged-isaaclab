@@ -1,1 +1,1 @@
-"""Конфиги RL-алгоритмов (гиперпараметры PPO)."""
+"""RL algorithm configs (PPO hyperparameters)."""

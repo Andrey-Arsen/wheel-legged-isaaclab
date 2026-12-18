@@ -1,22 +1,22 @@
-"""Среда обучения на ровном полу: держать баланс и ехать с заданной скоростью (vx, wz).
+"""Training environment on flat ground: keep balance and drive at the commanded velocity (vx, wz).
 
-Это manager-based среда Isaac Lab. Метод step() здесь не пишется. Среда описывается набором
-конфигов, а "менеджеры" Isaac Lab сами вызывают нужные функции на каждом шаге:
+This is an Isaac Lab manager-based environment. There is no step() method to write here. The environment is
+described by a set of configs, and Isaac Lab "managers" call the right functions at every step:
 
-    Scene         что есть в мире: пол, робот, датчики, свет
-    Commands      что роботу нужно делать: случайная целевая скорость
-    Actions       как 6 чисел на выходе нейросети превращаются в команды моторам
-    Observations  что нейросеть получает на вход
-    Rewards       за что робот получает награду и штраф
-    Terminations  когда эпизод заканчивается (упал или вышло время)
-    Events        рандомизация: трение, масса, толчки
-    Curriculum    постепенное усложнение (здесь пусто, используется в rough_env_cfg.py)
+    Scene         what is in the world: ground, robot, sensors, light
+    Commands      what the robot must do: a random target velocity
+    Actions       how the 6 numbers from the neural network become motor commands
+    Observations  what the neural network gets as input
+    Rewards       what the robot is rewarded and penalized for
+    Terminations  when an episode ends (fell over or time ran out)
+    Events        randomization: friction, mass, pushes
+    Curriculum    gradually increasing difficulty (empty here, used in rough_env_cfg.py)
 
-Один шаг среды (50 раз в секунду):
-    obs -> нейросеть -> action -> 4 шага физики по 5 мс (decimation = 4) -> reward, done -> новый obs
+One environment step (50 times per second):
+    obs -> neural network -> action -> 4 physics steps of 5 ms (decimation = 4) -> reward, done -> new obs
 
-Все функции вида mdp.xxx берутся из Isaac Lab (isaaclab.envs.mdp), кроме трёх своих
-из mdp/rewards.py: leg_symmetry_l2, stand_still_lin_vel_l2, base_height_l2_safe.
+All mdp.xxx functions come from Isaac Lab (isaaclab.envs.mdp), except three of our own
+from mdp/rewards.py: leg_symmetry_l2, stand_still_lin_vel_l2, base_height_l2_safe.
 """
 
 import math
@@ -40,34 +40,34 @@ from wheel_legged.robots.wheel_legged_robot import LEG_JOINTS, STAND_HEIGHT, WHE
 
 from . import mdp
 
-# Группы суставов. SceneEntityCfg = "какой объект сцены и какие его суставы/звенья".
-LEGS = SceneEntityCfg("robot", joint_names=LEG_JOINTS)  # 4 сустава: 2 бедра + 2 колена
-WHEELS = SceneEntityCfg("robot", joint_names=WHEEL_JOINTS)  # 2 колеса
+# Joint groups. SceneEntityCfg = "which scene object and which of its joints/links".
+LEGS = SceneEntityCfg("robot", joint_names=LEG_JOINTS)  # 4 joints: 2 hips + 2 knees
+WHEELS = SceneEntityCfg("robot", joint_names=WHEEL_JOINTS)  # 2 wheels
 
 
 ##
-# Scene: что находится в мире. Всё, что внутри {ENV_REGEX_NS}, копируется num_envs раз
-# (4096 роботов на одной видеокарте, каждый в своей клетке 2.5 x 2.5 м).
+# Scene: what is in the world. Everything inside {ENV_REGEX_NS} is copied num_envs times
+# (4096 robots on one GPU, each in its own 2.5 x 2.5 m cell).
 ##
 @configclass
 class WheelLeggedSceneCfg(InteractiveSceneCfg):
     terrain = TerrainImporterCfg(
         prim_path="/World/ground",
-        terrain_type="plane",  # бесконечная плоскость; в rough_env_cfg.py заменяется на генератор местности
-        collision_group=-1,  # пол сталкивается со всеми роботами
+        terrain_type="plane",  # infinite plane; rough_env_cfg.py replaces it with a terrain generator
+        collision_group=-1,  # the ground collides with every robot
         physics_material=sim_utils.RigidBodyMaterialCfg(
-            friction_combine_mode="multiply",  # итоговое трение = трение пола * трение колеса
+            friction_combine_mode="multiply",  # resulting friction = ground friction * wheel friction
             restitution_combine_mode="multiply",
             static_friction=1.0,
             dynamic_friction=1.0,
         ),
     )
-    # {ENV_REGEX_NS} раскрывается в /World/envs/env_0, env_1, ...
+    # {ENV_REGEX_NS} expands to /World/envs/env_0, env_1, ...
     robot: ArticulationCfg = WHEEL_LEGGED_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-    # Датчик контакта на всех звеньях. Нужен, чтобы понять, что корпус коснулся земли (= упал)
-    # и что бедро или голень задевает землю (штраф undesired_contacts).
+    # Contact sensor on every link. Needed to detect that the body touched the ground (= fell)
+    # and that a thigh or shank touches the ground (undesired_contacts penalty).
     contact_forces = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True)
-    # Карта высот: на ровном полу не нужна, включается в rough_env_cfg.py.
+    # Height map: not needed on flat ground, enabled in rough_env_cfg.py.
     height_scanner: RayCasterCfg | None = None
     light = AssetBaseCfg(
         prim_path="/World/light",
@@ -76,70 +76,70 @@ class WheelLeggedSceneCfg(InteractiveSceneCfg):
 
 
 ##
-# Commands: задание для робота. Раз в 10 с каждому роботу выбирается новая случайная скорость.
-# Команда входит в наблюдения, поэтому сеть учится выполнять любую команду из диапазона.
-# Во время просмотра (play_keyboard.py) эту команду задают клавишами.
+# Commands: the robot's task. Every 10 s each robot gets a new random velocity.
+# The command is part of the observations, so the network learns to follow any command in the range.
+# During playback (play_keyboard.py) this command comes from the keyboard.
 ##
 @configclass
 class CommandsCfg:
     base_velocity = mdp.UniformVelocityCommandCfg(
         asset_name="robot",
         resampling_time_range=(10.0, 10.0),
-        rel_standing_envs=0.1,  # 10% роботов получают нулевую команду и учатся стоять на месте
+        rel_standing_envs=0.1,  # 10% of robots get a zero command and learn to stand still
         rel_heading_envs=0.0,
-        heading_command=False,  # команда - скорость поворота wz (в Rough меняется на направление)
-        debug_vis=True,  # стрелки над роботом в окне Isaac Sim: зелёная - команда, синяя - факт
+        heading_command=False,  # the command is a turn rate wz (Rough switches to a heading)
+        debug_vis=True,  # arrows above the robot in the Isaac Sim window: green = command, blue = actual
         ranges=mdp.UniformVelocityCommandCfg.Ranges(
-            lin_vel_x=(-1.0, 1.0),  # м/с вперёд/назад
-            lin_vel_y=(0.0, 0.0),  # вбок колёсный робот ехать не может
-            ang_vel_z=(-1.5, 1.5),  # рад/с поворот
+            lin_vel_x=(-1.0, 1.0),  # m/s forward/backward
+            lin_vel_y=(0.0, 0.0),  # a wheeled robot cannot drive sideways
+            ang_vel_z=(-1.5, 1.5),  # rad/s turn
         ),
     )
 
 
 ##
-# Actions: выход нейросети - 6 чисел (обычно в пределах -1..1). Порядок: 4 сустава ног, затем 2 колеса.
+# Actions: the network output, 6 numbers (usually within -1..1). Order: 4 leg joints, then 2 wheels.
 ##
 @configclass
 class ActionsCfg:
-    # Ноги: целевой угол = угол стойки + 0.5 * action. Дальше его держит PD-регулятор мотора.
-    # use_default_offset=True означает, что action = 0 соответствует позе стойки.
+    # Legs: target angle = standing angle + 0.5 * action. The motor PD controller then holds it.
+    # use_default_offset=True means that action = 0 corresponds to the standing pose.
     legs = mdp.JointPositionActionCfg(asset_name="robot", joint_names=LEG_JOINTS, scale=0.5, use_default_offset=True)
-    # Колёса: целевая скорость = 10 * action рад/с (action = 1 -> 10 рад/с = 0.78 м/с).
+    # Wheels: target velocity = 10 * action rad/s (action = 1 -> 10 rad/s = 0.78 m/s).
     wheels = mdp.JointVelocityActionCfg(asset_name="robot", joint_names=WHEEL_JOINTS, scale=10.0)
 
 
 ##
-# Observations: что видит нейросеть. Две группы:
-#   policy  вход актора (сети, которая управляет роботом). Только то, что есть на реальном роботе.
-#   critic  вход критика (сети, которая оценивает ситуацию). Нужен только при обучении,
-#           поэтому ему можно дать данные, которых у реального робота нет.
-# Слагаемые склеиваются в один вектор в порядке объявления.
+# Observations: what the network sees. Two groups:
+#   policy  input of the actor (the network that controls the robot). Only what the real robot has.
+#   critic  input of the critic (the network that judges the situation). Needed only during training,
+#           so it can get data the real robot does not have.
+# The terms are concatenated into one vector in the order they are declared.
 ##
 @configclass
 class ObservationsCfg:
     @configclass
     class PolicyCfg(ObsGroup):
-        """Вход актора, 25 чисел. На реальном роботе их дают IMU и энкодеры моторов."""
+        """Actor input, 25 numbers. On the real robot they come from the IMU and the motor encoders."""
 
-        # Unoise добавляет равномерный шум, как у реальных датчиков. Сеть учится не верить им слепо.
-        base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))  # 3: гироскоп
-        projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))  # 3: наклон
+        # Unoise adds uniform noise, like real sensors have. The network learns not to trust them blindly.
+        base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))  # 3: gyroscope
+        projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))  # 3: tilt
         velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})  # 3
-        # 4: углы ног относительно стойки. Угол колеса не даём: колесо крутится бесконечно, его угол ничего не значит.
+        # 4: leg angles relative to the standing pose. No wheel angle: the wheel spins endlessly, its angle means nothing.
         leg_pos = ObsTerm(func=mdp.joint_pos_rel, params={"asset_cfg": LEGS}, noise=Unoise(n_min=-0.01, n_max=0.01))
-        joint_vel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))  # 6: скорости всех суставов
-        actions = ObsTerm(func=mdp.last_action)  # 6: что сеть выдала на прошлом шаге
+        joint_vel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))  # 6: velocities of all joints
+        actions = ObsTerm(func=mdp.last_action)  # 6: what the network output on the previous step
 
         def __post_init__(self):
-            self.enable_corruption = True  # включить шум
-            self.concatenate_terms = True  # склеить в один вектор
+            self.enable_corruption = True  # enable the noise
+            self.concatenate_terms = True  # concatenate into one vector
 
     @configclass
     class CriticCfg(ObsGroup):
-        """Вход критика, 29 чисел: всё то же без шума + линейная скорость и высота корпуса."""
+        """Critic input, 29 numbers: the same without noise + linear velocity and body height."""
 
-        base_lin_vel = ObsTerm(func=mdp.base_lin_vel)  # 3: на реальном роботе напрямую не измеряется
+        base_lin_vel = ObsTerm(func=mdp.base_lin_vel)  # 3: not measured directly on the real robot
         base_ang_vel = ObsTerm(func=mdp.base_ang_vel)
         projected_gravity = ObsTerm(func=mdp.projected_gravity)
         velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
@@ -157,11 +157,11 @@ class ObservationsCfg:
 
 
 ##
-# Events: рандомизация. Каждый робот из 4096 получает немного другую физику, поэтому сеть
-# не подстраивается под одну "идеальную" модель и лучше переносится на реального робота.
-#   mode="startup"   один раз при запуске
-#   mode="reset"     при каждом сбросе робота
-#   mode="interval"  периодически во время эпизода
+# Events: randomization. Each of the 4096 robots gets slightly different physics, so the network
+# does not adapt to a single "perfect" model and transfers better to the real robot.
+#   mode="startup"   once at launch
+#   mode="reset"     at every robot reset
+#   mode="interval"  periodically during an episode
 ##
 @configclass
 class EventCfg:
@@ -170,10 +170,10 @@ class EventCfg:
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
-            "static_friction_range": (0.5, 1.2),  # от скользкого пола до резины по асфальту
+            "static_friction_range": (0.5, 1.2),  # from a slippery floor to rubber on asphalt
             "dynamic_friction_range": (0.4, 1.0),
             "restitution_range": (0.0, 0.0),
-            "num_buckets": 64,  # 64 разных материала на всех роботов
+            "num_buckets": 64,  # 64 different materials shared by all robots
         },
     )
     add_base_mass = EventTerm(
@@ -181,7 +181,7 @@ class EventCfg:
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("robot", body_names="base"),
-            "mass_distribution_params": (-1.0, 2.0),  # кг к массе корпуса: груз сверху или ошибка оценки массы
+            "mass_distribution_params": (-1.0, 2.0),  # kg added to the body: a payload or an error in the mass estimate
             "operation": "add",
         },
     )
@@ -190,11 +190,11 @@ class EventCfg:
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("robot", body_names="base"),
-            "com_range": {"x": (-0.03, 0.03), "y": (-0.03, 0.03), "z": (-0.02, 0.02)},  # м, сдвиг центра масс
+            "com_range": {"x": (-0.03, 0.03), "y": (-0.03, 0.03), "z": (-0.02, 0.02)},  # m, centre of mass offset
         },
     )
 
-    # При сбросе: случайное место в клетке, случайный курс и небольшая начальная скорость.
+    # On reset: a random place in the cell, a random heading and a small initial velocity.
     reset_base = EventTerm(
         func=mdp.reset_root_state_uniform,
         mode="reset",
@@ -206,14 +206,14 @@ class EventCfg:
             },
         },
     )
-    # Углы суставов при сбросе: поза стойки ± 0.1 рад.
+    # Joint angles on reset: standing pose ± 0.1 rad.
     reset_robot_joints = EventTerm(
         func=mdp.reset_joints_by_offset,
         mode="reset",
         params={"position_range": (-0.1, 0.1), "velocity_range": (0.0, 0.0)},
     )
 
-    # Толчки: раз в 8-12 с роботу резко меняют скорость корпуса, и он учится восстанавливать равновесие.
+    # Pushes: every 8-12 s the body velocity is changed abruptly, and the robot learns to recover its balance.
     push_robot = EventTerm(
         func=mdp.push_by_setting_velocity,
         mode="interval",
@@ -223,14 +223,14 @@ class EventCfg:
 
 
 ##
-# Rewards: награда за один шаг = сумма по всем слагаемым (weight * func(...) * dt), где dt = 0.02 с.
-# weight > 0 - поощрение, weight < 0 - штраф. Функции возвращают число >= 0 для каждого робота.
-# В tensorboard каждое слагаемое видно отдельно: Episode_Reward/<имя>.
+# Rewards: the reward for one step = sum over all terms of (weight * func(...) * dt), where dt = 0.02 s.
+# weight > 0 is a reward, weight < 0 is a penalty. The functions return a number >= 0 for every robot.
+# In tensorboard each term is shown separately: Episode_Reward/<name>.
 ##
 @configclass
 class RewardsCfg:
-    # ---- задача: ехать с заданной скоростью.
-    # exp(-ошибка^2 / std^2): 1 при точном выполнении команды, около 0.37 при ошибке 0.5 м/с.
+    # ---- the task: drive at the commanded velocity.
+    # exp(-error^2 / std^2): 1 when the command is followed exactly, about 0.37 at an error of 0.5 m/s.
     track_lin_vel_xy_exp = RewTerm(
         func=mdp.track_lin_vel_xy_exp, weight=2.0, params={"command_name": "base_velocity", "std": 0.5}
     )
@@ -238,12 +238,12 @@ class RewardsCfg:
         func=mdp.track_ang_vel_z_exp, weight=1.0, params={"command_name": "base_velocity", "std": 0.5}
     )
 
-    # ---- баланс и поза
-    # Наклон корпуса: квадрат горизонтальной части вектора гравитации в системе корпуса (0, когда корпус ровный).
+    # ---- balance and pose
+    # Body tilt: squared horizontal part of the gravity vector in the body frame (0 when the body is level).
     flat_orientation_l2 = RewTerm(func=mdp.flat_orientation_l2, weight=-5.0)
-    # (высота корпуса - 0.458 м)^2. Без этого штрафа робот часто приседает: так легче балансировать.
+    # (body height - 0.458 m)^2. Without this penalty the robot often crouches: balancing is easier that way.
     base_height_l2 = RewTerm(func=mdp.base_height_l2, weight=-30.0, params={"target_height": STAND_HEIGHT})
-    # Левая и правая нога должны стоять одинаково (см. mdp/rewards.py).
+    # The left and right legs should be in the same pose (see mdp/rewards.py).
     leg_symmetry = RewTerm(
         func=mdp.leg_symmetry_l2,
         weight=-1.0,
@@ -252,51 +252,51 @@ class RewardsCfg:
             "right_cfg": SceneEntityCfg("robot", joint_names=["right_hip_joint", "right_knee_joint"]),
         },
     )
-    # Сумма |угол - угол стойки| по ногам: слабо тянет ноги к позе стойки.
+    # Sum of |angle - standing angle| over the legs: gently pulls the legs towards the standing pose.
     leg_deviation = RewTerm(func=mdp.joint_deviation_l1, weight=-0.1, params={"asset_cfg": LEGS})
-    # Когда команда нулевая, робот не должен откатываться (см. mdp/rewards.py).
+    # With a zero command the robot should not roll away (see mdp/rewards.py).
     stand_still = RewTerm(
         func=mdp.stand_still_lin_vel_l2, weight=-1.0, params={"command_name": "base_velocity"}
     )
 
-    # ---- плавность. Без этих штрафов движение получается дёрганым и плохо переносится на железо.
-    lin_vel_z_l2 = RewTerm(func=mdp.lin_vel_z_l2, weight=-2.0)  # подпрыгивание корпуса
-    ang_vel_xy_l2 = RewTerm(func=mdp.ang_vel_xy_l2, weight=-0.05)  # раскачивание по крену и тангажу
-    leg_torques_l2 = RewTerm(func=mdp.joint_torques_l2, weight=-1.0e-4, params={"asset_cfg": LEGS})  # энергия
-    leg_acc_l2 = RewTerm(func=mdp.joint_acc_l2, weight=-2.5e-7, params={"asset_cfg": LEGS})  # рывки ног
-    wheel_acc_l2 = RewTerm(func=mdp.joint_acc_l2, weight=-1.0e-7, params={"asset_cfg": WHEELS})  # рывки колёс
-    action_rate_l2 = RewTerm(func=mdp.action_rate_l2, weight=-0.01)  # (action - прошлый action)^2
-    leg_pos_limits = RewTerm(func=mdp.joint_pos_limits, weight=-2.0, params={"asset_cfg": LEGS})  # упор в пределы
+    # ---- smoothness. Without these penalties the motion is jerky and transfers poorly to hardware.
+    lin_vel_z_l2 = RewTerm(func=mdp.lin_vel_z_l2, weight=-2.0)  # body bouncing
+    ang_vel_xy_l2 = RewTerm(func=mdp.ang_vel_xy_l2, weight=-0.05)  # rocking in roll and pitch
+    leg_torques_l2 = RewTerm(func=mdp.joint_torques_l2, weight=-1.0e-4, params={"asset_cfg": LEGS})  # energy
+    leg_acc_l2 = RewTerm(func=mdp.joint_acc_l2, weight=-2.5e-7, params={"asset_cfg": LEGS})  # leg jerks
+    wheel_acc_l2 = RewTerm(func=mdp.joint_acc_l2, weight=-1.0e-7, params={"asset_cfg": WHEELS})  # wheel jerks
+    action_rate_l2 = RewTerm(func=mdp.action_rate_l2, weight=-0.01)  # (action - previous action)^2
+    leg_pos_limits = RewTerm(func=mdp.joint_pos_limits, weight=-2.0, params={"asset_cfg": LEGS})  # hitting the limits
 
-    # ---- безопасность
-    # Бедро или голень касается земли с силой больше 1 Н.
+    # ---- safety
+    # A thigh or shank touches the ground with a force above 1 N.
     undesired_contacts = RewTerm(
         func=mdp.undesired_contacts,
         weight=-1.0,
         params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_(thigh|shank)"), "threshold": 1.0},
     )
-    # Большой разовый штраф за падение (срабатывает на любой terminations, кроме time_out).
+    # A large one-time penalty for falling (triggered by any termination except time_out).
     termination_penalty = RewTerm(func=mdp.is_terminated, weight=-200.0)
 
 
 ##
-# Terminations: когда эпизод заканчивается и робот сбрасывается в начальную позу.
+# Terminations: when an episode ends and the robot is reset to the initial pose.
 ##
 @configclass
 class TerminationsCfg:
-    # Прошло episode_length_s = 20 с. time_out=True: это не провал, PPO учитывает это при оценке.
+    # episode_length_s = 20 s has passed. time_out=True: this is not a failure, PPO takes that into account.
     time_out = DoneTerm(func=mdp.time_out, time_out=True)
-    # Корпус коснулся земли = упал.
+    # The body touched the ground = fell.
     base_contact = DoneTerm(
         func=mdp.illegal_contact,
         params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names="base"), "threshold": 1.0},
     )
-    # Корпус наклонился больше чем на 1 рад (57°): дальше робот уже не поднимется.
+    # The body tilted by more than 1 rad (57°): the robot cannot get up from there.
     bad_orientation = DoneTerm(func=mdp.bad_orientation, params={"limit_angle": 1.0})
 
 
 ##
-# Curriculum: постепенное усложнение. На ровном полу не нужно, в rough_env_cfg.py - уровни местности.
+# Curriculum: gradually increasing difficulty. Not needed on flat ground; rough_env_cfg.py uses terrain levels.
 ##
 @configclass
 class CurriculumCfg:
@@ -304,7 +304,7 @@ class CurriculumCfg:
 
 
 ##
-# Вся среда целиком. Этот класс указан в gym.register(...) в __init__.py как env_cfg_entry_point.
+# The whole environment. This class is given in gym.register(...) in __init__.py as env_cfg_entry_point.
 ##
 @configclass
 class WheelLeggedFlatEnvCfg(ManagerBasedRLEnvCfg):
@@ -318,20 +318,20 @@ class WheelLeggedFlatEnvCfg(ManagerBasedRLEnvCfg):
     curriculum: CurriculumCfg = CurriculumCfg()
 
     def __post_init__(self):
-        self.decimation = 4  # 4 шага физики на одно действие сети -> сеть работает с частотой 50 Гц
-        self.episode_length_s = 20.0  # 20 с = 1000 шагов сети
-        self.sim.dt = 0.005  # шаг физики 5 мс (200 Гц)
-        self.sim.render_interval = self.decimation  # картинку обновлять раз в шаг сети, а не каждый шаг физики
+        self.decimation = 4  # 4 physics steps per network action -> the network runs at 50 Hz
+        self.episode_length_s = 20.0  # 20 s = 1000 network steps
+        self.sim.dt = 0.005  # physics step 5 ms (200 Hz)
+        self.sim.render_interval = self.decimation  # render once per network step, not every physics step
         self.sim.physics_material = self.scene.terrain.physics_material
-        self.sim.physx.gpu_max_rigid_patch_count = 10 * 2**15  # запас буфера контактов для 4096 роботов
+        self.sim.physx.gpu_max_rigid_patch_count = 10 * 2**15  # spare contact buffer for 4096 robots
         self.scene.contact_forces.update_period = self.sim.dt
-        self.viewer.eye = (3.0, 3.0, 2.0)  # где стоит камера в окне Isaac Sim
+        self.viewer.eye = (3.0, 3.0, 2.0)  # camera position in the Isaac Sim window
         self.viewer.lookat = (0.0, 0.0, 0.4)
 
 
 @configclass
 class WheelLeggedFlatEnvCfg_PLAY(WheelLeggedFlatEnvCfg):
-    """Версия для просмотра обученной модели: 16 роботов, без шума датчиков, толчков и рандомизации массы."""
+    """Version for watching a trained model: 16 robots, no sensor noise, no pushes, no mass randomization."""
 
     def __post_init__(self):
         super().__post_init__()

@@ -1,18 +1,18 @@
-"""Регистрация задач в gymnasium: связывает имя задачи (--task ...) с конфигами.
+"""Task registration in gymnasium: links a task name (--task ...) to its configs.
 
-Код выполняется при `import wheel_legged.tasks` (эта строка есть в train.py и play.py).
-После этого скрипт по имени задачи находит два класса:
-    env_cfg_entry_point     конфиг среды (робот, наблюдения, награды, ...)
-    rsl_rl_cfg_entry_point  конфиг PPO (размер сетей, число итераций, ...)
+This code runs on `import wheel_legged.tasks` (that line is in train.py and play.py).
+After that, a script finds two classes by the task name:
+    env_cfg_entry_point     environment config (robot, observations, rewards, ...)
+    rsl_rl_cfg_entry_point  PPO config (network sizes, number of iterations, ...)
 
-entry_point - класс среды из Isaac Lab. Свой класс среды писать не нужно: ManagerBasedRLEnv
-сам собирает среду по конфигу.
+entry_point is the environment class from Isaac Lab. No custom environment class is needed:
+ManagerBasedRLEnv builds the environment from the config.
 
-Задачи:
-    WheelLegged-Flat-v0        обучение на ровном полу, 4096 роботов
-    WheelLegged-Flat-Play-v0   просмотр: 16 роботов, без шума и толчков
-    WheelLegged-Rough-v0       обучение на неровной местности
-    WheelLegged-Rough-Play-v0  просмотр на неровной местности, 50 роботов
+Tasks:
+    WheelLegged-Flat-v0        training on flat ground, 4096 robots
+    WheelLegged-Flat-Play-v0   playback: 16 robots, no noise and no pushes
+    WheelLegged-Rough-v0       training on rough terrain
+    WheelLegged-Rough-Play-v0  playback on rough terrain, 50 robots
 """
 
 import gymnasium as gym
@@ -39,7 +39,7 @@ gym.register(
     },
 )
 
-# ---- неровная местность (ступеньки, уклоны, кочки) ----
+# ---- rough terrain (stairs, slopes, bumps) ----
 gym.register(
     id="WheelLegged-Rough-v0",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",

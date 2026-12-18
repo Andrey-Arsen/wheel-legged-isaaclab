@@ -1,122 +1,121 @@
-# Установка и обучение с нуля
+# Setup and training from scratch
 
-Инструкция ведёт от чистого компьютера до обученной модели `model_N.pt` и файла `policy.onnx`.
-Команды даны для Ubuntu. Отличия для Windows собраны в конце раздела 2.
+This guide goes from a clean computer to a trained model `model_N.pt` and a `policy.onnx` file.
+Commands are for Ubuntu. Differences for Windows are listed at the end of section 2.
 
-Проект проверен на такой конфигурации:
+The project was tested on:
 
 | | |
 |---|---|
-| ОС | Ubuntu 22.04.5 |
-| Видеокарта | RTX 5080 16 ГБ, драйвер 580.196.07 |
-| Isaac Sim | 5.1.0 (pip-пакет) |
+| OS | Ubuntu 22.04.5 |
+| GPU | RTX 5080 16 GB, driver 580.196.07 |
+| Isaac Sim | 5.1.0 (pip package) |
 | Isaac Lab | 2.3.2 |
 | Python | 3.11 |
 | PyTorch | 2.7.0 + CUDA 12.8 |
-| rsl-rl-lib | 3.1.2 (ставится вместе с Isaac Lab) |
+| rsl-rl-lib | 3.1.2 (installed together with Isaac Lab) |
 
-## Содержание
+## Contents
 
-0. [Что нужно](#0-что-нужно)
-1. [Какие версии ставить](#1-какие-версии-ставить)
-2. [Установка Isaac Sim и Isaac Lab](#2-установка-isaac-sim-и-isaac-lab)
-3. [Установка проекта](#3-установка-проекта)
-4. [Обучение на ровном полу](#4-обучение-на-ровном-полу)
-5. [Как понять, что обучение идёт](#5-как-понять-что-обучение-идёт)
-6. [Просмотр модели и экспорт](#6-просмотр-модели-и-экспорт)
-7. [Обучение на неровной местности](#7-обучение-на-неровной-местности)
-8. [Где что лежит после обучения](#8-где-что-лежит-после-обучения)
-9. [Частые ошибки](#9-частые-ошибки)
-10. [Isaac Sim 6 и Isaac Lab 3](#10-isaac-sim-6-и-isaac-lab-3)
+0. [Requirements](#0-requirements)
+1. [Which versions to install](#1-which-versions-to-install)
+2. [Installing Isaac Sim and Isaac Lab](#2-installing-isaac-sim-and-isaac-lab)
+3. [Installing the project](#3-installing-the-project)
+4. [Training on flat ground](#4-training-on-flat-ground)
+5. [Is training working?](#5-is-training-working)
+6. [Watching the model and exporting it](#6-watching-the-model-and-exporting-it)
+7. [Training on rough terrain](#7-training-on-rough-terrain)
+8. [Where the files are after training](#8-where-the-files-are-after-training)
+9. [Common errors](#9-common-errors)
+10. [Isaac Sim 6 and Isaac Lab 3](#10-isaac-sim-6-and-isaac-lab-3)
 
 ---
 
-## 0. Что нужно
+## 0. Requirements
 
-| | Минимум | Комментарий |
+| | Minimum | Notes |
 |---|---|---|
-| Видеокарта | NVIDIA RTX, от 8 ГБ памяти | AMD, Intel и Mac не подходят: физика считается на CUDA. С 8 ГБ запускай обучение с `--num_envs 1024` |
-| Драйвер NVIDIA | 580 или новее | NVIDIA рекомендует 580.65.06+ для Linux и 580.88+ для Windows |
-| ОС | Ubuntu 22.04 / 24.04 или Windows 11 | Ubuntu 20.04 не подходит для pip-установки (нужна GLIBC 2.35+) |
-| Оперативная память | 32 ГБ | с 16 ГБ работает, но медленно |
-| Диск | 40 ГБ свободно | окружение с Isaac Sim занимает около 21 ГБ, плюс кэши шейдеров и логи |
+| GPU | NVIDIA RTX, 8 GB of memory or more | AMD, Intel and Mac will not work: physics runs on CUDA. With 8 GB, train with `--num_envs 1024` |
+| NVIDIA driver | 580 or newer | NVIDIA recommends 580.65.06+ on Linux and 580.88+ on Windows |
+| OS | Ubuntu 22.04 / 24.04 or Windows 11 | Ubuntu 20.04 does not work with the pip install (GLIBC 2.35+ required) |
+| RAM | 32 GB | works with 16 GB, but slowly |
+| Disk | 40 GB free | the environment with Isaac Sim takes about 21 GB, plus shader cache and logs |
 
-Проверка:
+Check:
 
 ```bash
-nvidia-smi              # видна видеокарта и Driver Version >= 580
-ldd --version | head -1 # GLIBC 2.35 или выше
-df -h ~                 # хватает ли места
+nvidia-smi              # the GPU is listed and Driver Version >= 580
+ldd --version | head -1 # GLIBC 2.35 or newer
+df -h ~                 # enough free space
 ```
 
-## 1. Какие версии ставить
+## 1. Which versions to install
 
-Isaac Sim и Isaac Lab выходят парами, и проект привязан к API Isaac Lab 2.3.
-Ставь **Isaac Lab 2.3.2**. Он работает с Isaac Sim 4.5, 5.0 и 5.1:
+Isaac Sim and Isaac Lab are released in pairs, and the project is written against the Isaac Lab 2.3 API.
+Install **Isaac Lab 2.3.2**. It works with Isaac Sim 4.5, 5.0 and 5.1:
 
-| Isaac Sim | Isaac Lab | Python | Этот проект |
+| Isaac Sim | Isaac Lab | Python | This project |
 |---|---|---|---|
-| 5.1 | 2.3.2 | 3.11 | проверено, рекомендуется |
-| 5.0 | 2.3.2 | 3.11 | Isaac Lab официально поддерживает эту пару, с проектом не проверялось |
-| 4.5 | 2.3.2 | 3.10 | то же |
-| 4.5 / 5.0 | 2.0 – 2.2 | | не запустится: там rsl-rl-lib 2.x, а скрипты рассчитаны на 3.x |
-| 6.x | 3.0 | 3.12 | не запустится без переделки кода, см. [раздел 10](#10-isaac-sim-6-и-isaac-lab-3) |
+| 5.1 | 2.3.2 | 3.11 | tested, recommended |
+| 5.0 | 2.3.2 | 3.11 | officially supported pair, not tested with this project |
+| 4.5 | 2.3.2 | 3.10 | same |
+| 4.5 / 5.0 | 2.0 – 2.2 | | will not run: they ship rsl-rl-lib 2.x, the scripts need 3.x |
+| 6.x | 3.0 | 3.12 | will not run without porting the code, see [section 10](#10-isaac-sim-6-and-isaac-lab-3) |
 
-Источник таблицы совместимости: README репозитория Isaac Lab, раздел *Isaac Sim Compatibility*.
+Source: the *Isaac Sim Compatibility* table in the Isaac Lab repository README.
 
-### Если у тебя уже стоит другая версия
+### If you already have another version
 
-Ничего удалять не нужно. Isaac Sim 5.1 из pip ставится внутрь отдельного виртуального окружения
-и не трогает другие установки: архив Isaac Sim 6 в отдельной папке, другое окружение conda и т.п.
-Просто создай новое окружение по разделу 2 и склонируй Isaac Lab 2.3.2 в новую папку.
+You do not need to remove anything. Isaac Sim 5.1 from pip is installed inside its own Python virtual environment
+and does not touch other installations (an Isaac Sim 6 archive in another folder, another conda environment, etc.).
+Create a new environment as in section 2 and clone Isaac Lab 2.3.2 into a new folder.
 
-Узнать, что стоит в активном окружении:
+What is installed in the active environment:
 
 ```bash
 pip show isaacsim isaaclab rsl-rl-lib torch | grep -E "^(Name|Version)"
 ```
 
-Если у тебя уже есть склонированный Isaac Lab другой версии, переключи его или склонируй рядом:
+If you already have a clone of another Isaac Lab version, switch it or clone next to it:
 
 ```bash
-cd ~/IsaacLab && git fetch --tags && git checkout v2.3.2     # переключить
-git clone --branch v2.3.2 https://github.com/isaac-sim/IsaacLab.git ~/IsaacLab_2_3   # или рядом
+cd ~/IsaacLab && git fetch --tags && git checkout v2.3.2                               # switch
+git clone --branch v2.3.2 https://github.com/isaac-sim/IsaacLab.git ~/IsaacLab_2_3     # or clone next to it
 ```
 
-После `git checkout` нужно заново выполнить `./isaaclab.sh --install rsl_rl` в окружении Python 3.11.
+After `git checkout`, run `./isaaclab.sh --install rsl_rl` again in a Python 3.11 environment.
 
-## 2. Установка Isaac Sim и Isaac Lab
+## 2. Installing Isaac Sim and Isaac Lab
 
-Используется pip-установка Isaac Sim: Isaac Sim ставится как обычный Python-пакет, отдельно
-скачивать его не нужно. Все команды выполняются в обычном терминале.
+Isaac Sim is installed with pip as a regular Python package; there is nothing to download from the NVIDIA website.
+All commands run in a normal terminal.
 
-### 2.1. Системные пакеты и окружение Python
+### 2.1. System packages and Python environment
 
 ```bash
 sudo apt update && sudo apt install -y git cmake build-essential
 
-# менеджер окружений uv (можно conda, см. ниже)
+# uv environment manager (conda also works, see below)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.bashrc
 
-# окружение с Python 3.11 (для Isaac Sim 5.x нужен именно 3.11)
+# environment with Python 3.11 (Isaac Sim 5.x needs exactly 3.11)
 uv venv --python 3.11 --seed ~/env_isaaclab
 source ~/env_isaaclab/bin/activate
 python --version        # Python 3.11.x
 ```
 
-Вариант с conda вместо uv:
+With conda instead of uv:
 
 ```bash
 conda create -n env_isaaclab python=3.11 -y
 conda activate env_isaaclab
 ```
 
-Окружение нужно активировать в каждом новом терминале: `source ~/env_isaaclab/bin/activate`
-(или `conda activate env_isaaclab`). Почти все ошибки вида `No module named ...` появляются из-за того,
-что окружение не активировано.
+Activate the environment in every new terminal: `source ~/env_isaaclab/bin/activate`
+(or `conda activate env_isaaclab`). Almost every `No module named ...` error means the environment is not active.
 
-### 2.2. Isaac Sim и PyTorch
+### 2.2. Isaac Sim and PyTorch
 
 ```bash
 pip install --upgrade pip
@@ -124,63 +123,63 @@ pip install "isaacsim[all,extscache]==5.1.0" --extra-index-url https://pypi.nvid
 pip install -U torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
 ```
 
-Скачивается около 15 ГБ, это занимает 10–40 минут в зависимости от интернета.
+About 15 GB are downloaded; this takes 10–40 minutes depending on the connection.
 
-Для Isaac Sim 4.5 или 5.0 поменяй версию в первой команде (`==4.5.0` или `==5.0.0`).
-Для 4.5 окружение должно быть на Python 3.10.
+For Isaac Sim 4.5 or 5.0, change the version in the first command (`==4.5.0` or `==5.0.0`).
+Isaac Sim 4.5 needs a Python 3.10 environment.
 
-### 2.3. Первый запуск Isaac Sim
+### 2.3. First launch of Isaac Sim
 
 ```bash
 isaacsim
 ```
 
-При первом запуске:
+On the first launch:
 
-1. В терминале спросят про лицензию: `Do you accept the EULA? (Yes/No):` — ответь `Yes`.
-2. Isaac Sim скачивает расширения и компилирует шейдеры. Это 5–10 минут, окно может долго
-   оставаться серым или не отвечать. Не закрывай его.
-3. Открывается окно Isaac Sim с пустой сценой. Значит, установка работает. Закрой окно.
+1. The terminal asks about the license: `Do you accept the EULA? (Yes/No):` — answer `Yes`.
+2. Isaac Sim downloads extensions and compiles shaders. This takes 5–10 minutes; the window may stay grey
+   or unresponsive for a long time. Do not close it.
+3. The Isaac Sim window opens with an empty scene. The installation works. Close the window.
 
-Следующие запуски занимают 30–90 секунд.
+Later launches take 30–90 seconds.
 
 ### 2.4. Isaac Lab 2.3.2
 
 ```bash
 git clone --branch v2.3.2 https://github.com/isaac-sim/IsaacLab.git ~/IsaacLab
 cd ~/IsaacLab
-./isaaclab.sh --install rsl_rl      # ставит пакеты isaaclab* и библиотеку rsl_rl
+./isaaclab.sh --install rsl_rl      # installs the isaaclab* packages and the rsl_rl library
 ```
 
-Проверка: должно открыться окно с пустой чёрной сценой, закрыть его можно Ctrl+C в терминале.
+Check: a window with an empty black scene should open; close it with Ctrl+C in the terminal.
 
 ```bash
 python scripts/tutorials/00_sim/create_empty.py
 ```
 
-Проверка обучения на примере из Isaac Lab (необязательно, 2–3 минуты):
+Optional check of training with an Isaac Lab example (2–3 minutes):
 
 ```bash
 python scripts/reinforcement_learning/rsl_rl/train.py --task Isaac-Cartpole-v0 --headless --max_iterations 50
 ```
 
-Если `--install` упал:
+If `--install` failed:
 
-| Сообщение | Что сделать |
+| Message | What to do |
 |---|---|
-| `No module named 'pkg_resources'` при сборке `flatdict` | `pip install "setuptools<81" && pip install --no-build-isolation flatdict==4.0.1`, затем повторить `--install` |
-| после установки `python -c "import torch; print(torch.__version__)"` показывает не `2.7.0+cu128` | повторить команду установки PyTorch из шага 2.2 |
+| `No module named 'pkg_resources'` while building `flatdict` | `pip install "setuptools<81" && pip install --no-build-isolation flatdict==4.0.1`, then repeat `--install` |
+| after installation `python -c "import torch; print(torch.__version__)"` is not `2.7.0+cu128` | repeat the PyTorch command from step 2.2 |
 
 ### Windows 11
 
-Порядок тот же, отличаются команды. На Windows проект не проверялся.
+Same order, different commands. The project was not tested on Windows.
 
-* Включи поддержку длинных путей (Long Paths) в Windows, иначе pip может не распаковать Isaac Sim.
-* Окружение: `conda create -n env_isaaclab python=3.11` и `conda activate env_isaaclab`.
-* Isaac Lab: `isaaclab.bat --install rsl_rl` вместо `./isaaclab.sh --install rsl_rl`.
-* В путях обратный слеш: `python scripts\rsl_rl\train.py ...`.
+* Enable long path support (Long Paths) in Windows, otherwise pip may fail to unpack Isaac Sim.
+* Environment: `conda create -n env_isaaclab python=3.11` and `conda activate env_isaaclab`.
+* Isaac Lab: `isaaclab.bat --install rsl_rl` instead of `./isaaclab.sh --install rsl_rl`.
+* Backslashes in paths: `python scripts\rsl_rl\train.py ...`.
 
-## 3. Установка проекта
+## 3. Installing the project
 
 ```bash
 git clone https://github.com/Andrey-Arsen/wheel-legged-isaaclab.git ~/wheel-legged-isaaclab
@@ -188,70 +187,70 @@ cd ~/wheel-legged-isaaclab
 pip install -e source/wheel_legged
 ```
 
-`pip install -e` ставит пакет `wheel_legged` в режиме редактирования: правки в коде
-применяются сразу, переустанавливать пакет не нужно.
+`pip install -e` installs the `wheel_legged` package in editable mode: code changes take effect immediately,
+no reinstall needed.
 
-Все дальнейшие команды запускаются **из корня репозитория** (`~/wheel-legged-isaaclab`).
-Скрипты сохраняют и ищут модели в папке `logs/` относительно текущей папки терминала.
+Run every command below **from the repository root** (`~/wheel-legged-isaaclab`).
+The scripts save and look for models in `logs/` relative to the terminal's current folder.
 
-Проверка, что задачи зарегистрированы:
+Check that the tasks are registered:
 
 ```bash
 python scripts/list_envs.py
 ```
 
-Должна напечататься таблица из 4 задач: `WheelLegged-Flat-v0`, `WheelLegged-Flat-Play-v0`,
+A table with 4 tasks should be printed: `WheelLegged-Flat-v0`, `WheelLegged-Flat-Play-v0`,
 `WheelLegged-Rough-v0`, `WheelLegged-Rough-Play-v0`.
 
-Проверка робота без обучения:
+Check the robot without training:
 
 ```bash
 python scripts/tools/check_robot.py --headless
 ```
 
-В отчёте должно быть: 6 суставов (`left/right_hip_joint`, `knee_joint`, `wheel_joint`),
+The report should show 6 joints (`left/right_hip_joint`, `knee_joint`, `wheel_joint`),
 `TOTAL MASS: 14.60 kg`, `action dim: 6`, `obs dims: {'policy': (25,), 'critic': (29,)}`.
-После этого робот падает примерно через секунду. Так и должно быть: нейросети ещё нет,
-а без управления двуногий колёсный робот не стоит.
+After that the robot falls within about a second. This is expected: there is no neural network yet,
+and a two-legged wheeled robot cannot stand without control.
 
-## 4. Обучение на ровном полу
+## 4. Training on flat ground
 
 ```bash
 python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless
 ```
 
-`--headless` запускает без окна, так обучение быстрее. Чтобы смотреть на роботов во время
-обучения, убери `--headless` и уменьши число роботов: `--num_envs 256`.
+`--headless` runs without a window, which is faster. To watch the robots during training,
+remove `--headless` and reduce their number: `--num_envs 256`.
 
-Что происходит после запуска:
+What happens after launch:
 
-1. 30–90 с: запускается Isaac Sim.
-2. Только при первом запуске: URDF робота конвертируется в USD (несколько секунд).
-3. Создаются 4096 копий робота, по клетке 2.5 × 2.5 м на каждого.
-4. Начинаются итерации. Каждая итерация: каждый робот делает 24 шага (98 304 шага всего),
-   затем PPO обновляет нейросеть. После каждой итерации в терминале печатается блок статистики.
+1. 30–90 s: Isaac Sim starts.
+2. First launch only: the robot URDF is converted to USD (a few seconds).
+3. 4096 copies of the robot are created, each in its own 2.5 × 2.5 m cell.
+4. Iterations start. In each iteration every robot makes 24 steps (98,304 steps in total),
+   then PPO updates the network. A statistics block is printed after every iteration.
 
-Время на RTX 5080: 0.35–0.45 с на итерацию, 3000 итераций (значение по умолчанию) занимают 20–25 минут.
-Робот перестаёт падать примерно к 75-й итерации. Модель, на которой записаны видео в `media/`,
-обучалась 150 итераций (около минуты).
+Time on an RTX 5080: 0.35–0.45 s per iteration; the default 3000 iterations take 20–25 minutes.
+The robots stop falling at around iteration 70. The model used for the videos in `media/`
+was trained for 150 iterations (about a minute).
 
-Остановить обучение можно в любой момент клавишами Ctrl+C. Модели, сохранённые до этого, остаются.
+You can stop training at any time with Ctrl+C. Models saved before that remain.
 
-Полезные параметры:
+Useful options:
 
-| Параметр | Что делает |
+| Option | What it does |
 |---|---|
-| `--num_envs 1024` | меньше роботов: меньше памяти видеокарты, обучение медленнее |
-| `--max_iterations 500` | сколько итераций учить |
-| `--run_name test1` | добавить имя к папке запуска |
-| `--resume --load_run 2026-12-10_18-51-32` | продолжить обучение с последней модели этого запуска |
-| `--seed 1` | другое случайное зерно |
+| `--num_envs 1024` | fewer robots: less GPU memory, slower training |
+| `--max_iterations 500` | how many iterations to train |
+| `--run_name test1` | add a name to the run folder |
+| `--resume --load_run 2026-12-10_18-51-32` | continue training from the latest model of that run |
+| `--seed 1` | another random seed |
 
-## 5. Как понять, что обучение идёт
+## 5. Is training working?
 
-### Вывод в терминале
+### Terminal output
 
-Пример блока одной итерации (начало обучения, сокращено):
+Example block of one iteration (start of training, shortened):
 
 ```
                          Learning iteration 2/3000
@@ -267,18 +266,18 @@ Episode_Termination/bad_orientation: 0.9500
                                ETA: 00:21:57
 ```
 
-| Строка | Что значит | Чего ждать |
+| Line | Meaning | What to expect |
 |---|---|---|
-| `Mean reward` | средняя награда за эпизод | растёт: от отрицательных значений к положительным |
-| `Mean episode length` | средняя длина эпизода в шагах, максимум 1000 (20 с) | растёт до 1000, когда робот перестаёт падать |
-| `Mean action noise std` | случайность действий | медленно уменьшается от 1.0 |
-| `Episode_Reward/<имя>` | вклад каждой награды и штрафа из `RewardsCfg` | `track_*` растут, штрафы уменьшаются по модулю |
-| `Episode_Termination/bad_orientation` | доля эпизодов, закончившихся падением | падает к нулю, `time_out` растёт к 1 |
-| `ETA` | сколько осталось | |
+| `Mean reward` | average reward per episode | grows from negative to positive values |
+| `Mean episode length` | average episode length in steps, maximum 1000 (20 s) | grows to 1000 when the robot stops falling |
+| `Mean action noise std` | randomness of the actions | slowly decreases from 1.0 |
+| `Episode_Reward/<name>` | contribution of each reward and penalty from `RewardsCfg` | `track_*` grow, penalties shrink in absolute value |
+| `Episode_Termination/bad_orientation` | share of episodes that ended with a fall | drops to zero, `time_out` grows to 1 |
+| `ETA` | time left | |
 
-### Графики (tensorboard)
+### Curves (tensorboard)
 
-Во втором терминале:
+In a second terminal:
 
 ```bash
 source ~/env_isaaclab/bin/activate
@@ -286,20 +285,20 @@ cd ~/wheel-legged-isaaclab
 tensorboard --logdir logs/rsl_rl
 ```
 
-Открой в браузере http://localhost:6006. Главные графики: `Train/mean_reward`,
+Open http://localhost:6006 in a browser. The main curves: `Train/mean_reward`,
 `Train/mean_episode_length`, `Episode_Reward/track_lin_vel_xy_exp`.
 
-## 6. Просмотр модели и экспорт
+## 6. Watching the model and exporting it
 
 ```bash
 python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0
 ```
 
-Скрипт берёт самую новую папку в `logs/rsl_rl/wheel_legged_flat/` и в ней модель с самым
-большим номером. Открывается окно с 16 роботами, которые ездят по случайным командам.
-Одновременно модель сохраняется в `exported/policy.pt` и `exported/policy.onnx`.
+The script takes the newest folder in `logs/rsl_rl/wheel_legged_flat/` and the model with the highest number in it.
+A window opens with 16 robots driving on random commands. At the same time the model is saved to
+`exported/policy.pt` and `exported/policy.onnx`.
 
-Конкретная модель:
+A specific model:
 
 ```bash
 python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --load_run 2026-12-10_18-51-32
@@ -307,96 +306,96 @@ python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 \
     --checkpoint logs/rsl_rl/wheel_legged_flat/2026-12-10_18-51-32/model_149.pt
 ```
 
-Видео без окна (сохраняется в `<папка модели>/videos/play/`):
+Video without a window (saved to `<model folder>/videos/play/`):
 
 ```bash
 python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --headless --video --video_length 500 --follow
 ```
 
-Управление одним роботом с клавиатуры:
+Driving one robot with the keyboard:
 
 ```bash
 python scripts/rsl_rl/play_keyboard.py
 ```
 
-Клавиши нажимаются в окне Isaac Sim, а не в терминале: сначала кликни мышкой по картинке.
-W/S — вперёд/назад, A/D — поворот, пробел — стоп, R — сброс, C — камера.
+Press the keys in the Isaac Sim window, not in the terminal: click on the viewport first.
+W/S — forward/backward, A/D — turn, space — stop, R — reset, C — camera.
 
-## 7. Обучение на неровной местности
+## 7. Training on rough terrain
 
-Начинать лучше с модели, обученной на ровном полу: робот уже умеет держать баланс.
+It is better to start from a model trained on flat ground: it already knows how to balance.
 
 ```bash
 python scripts/rsl_rl/train.py --task WheelLegged-Rough-v0 --headless \
-    --init_from logs/rsl_rl/wheel_legged_flat/<папка>/model_<N>.pt
+    --init_from logs/rsl_rl/wheel_legged_flat/<folder>/model_<N>.pt
 ```
 
-В начале в терминале появятся строки `перенесено: ['actor', ...]` и `пропущено: ['critic', ...]`.
-Так и должно быть: у критика в Rough другой размер входа (он видит карту высот), поэтому он
-учится заново, а актор переносится целиком.
+At the start the terminal shows `loaded: ['actor', ...]` and `skipped: ['critic', ...]`.
+This is expected: on rough terrain the critic has a different input size (it sees the height map),
+so it is trained again, while the actor is transferred as a whole.
 
-По умолчанию 6000 итераций, около 1 часа на RTX 5080. Как растёт сложность, видно на графике
-`Curriculum/terrain_levels` в tensorboard (уровни от 0 до 9).
+The default is 6000 iterations, about 1 hour on an RTX 5080. The difficulty progress is shown by the
+`Curriculum/terrain_levels` curve in tensorboard (levels 0 to 9).
 
-Просмотр:
+Watching:
 
 ```bash
 python scripts/rsl_rl/play.py --task WheelLegged-Rough-Play-v0
 python scripts/rsl_rl/play_keyboard.py --task WheelLegged-Rough-Play-v0
 ```
 
-## 8. Где что лежит после обучения
+## 8. Where the files are after training
 
 ```
-logs/rsl_rl/wheel_legged_flat/2026-12-10_18-51-32/     папка одного запуска (дата и время старта)
-├── model_0.pt, model_100.pt, ...                      веса сетей, каждые 100 итераций и в конце
-├── params/env.yaml, params/agent.yaml                 все настройки среды и PPO этого запуска
-├── events.out.tfevents.*                              данные для tensorboard
-├── git/                                               состояние репозитория на момент запуска
-└── exported/policy.pt, policy.onnx                    появляются после play.py
+logs/rsl_rl/wheel_legged_flat/2026-12-10_18-51-32/     one run (start date and time)
+├── model_0.pt, model_100.pt, ...                      network weights, every 100 iterations and at the end
+├── params/env.yaml, params/agent.yaml                 all environment and PPO settings of this run
+├── events.out.tfevents.*                              tensorboard data
+├── git/                                               repository state at launch time
+└── exported/policy.pt, policy.onnx                    appear after play.py
 ```
 
-Обученная модель — это файл `model_N.pt`. Для использования вне Isaac Lab (на реальном роботе,
-в другом симуляторе, в браузере) нужен `exported/policy.onnx`: вход 25 чисел в порядке из
-`ObservationsCfg.PolicyCfg` в `flat_env_cfg.py`, выход 6 чисел (4 угла ног, 2 скорости колёс).
+The trained model is the `model_N.pt` file. To use it outside Isaac Lab (real robot, another simulator,
+a browser) you need `exported/policy.onnx`: 25 inputs in the order of `ObservationsCfg.PolicyCfg`
+in `flat_env_cfg.py`, 6 outputs (4 leg angles, 2 wheel velocities).
 
-Папки `logs/`, `outputs/` и `videos/` в git не попадают (см. `.gitignore`).
+The `logs/`, `outputs/` and `videos/` folders are not committed to git (see `.gitignore`).
 
-## 9. Частые ошибки
+## 9. Common errors
 
-| Ошибка или симптом | Причина | Что сделать |
+| Error or symptom | Cause | What to do |
 |---|---|---|
-| `ModuleNotFoundError: No module named 'isaacsim'` или `'isaaclab'` | окружение не активировано | `source ~/env_isaaclab/bin/activate` |
-| `No module named 'wheel_legged'` или пустая таблица в `list_envs.py` | проект не установлен | `pip install -e source/wheel_legged` из корня репозитория |
-| `gymnasium.error.NameNotFound: Environment WheelLegged-...` | опечатка в `--task` | имена задач см. `python scripts/list_envs.py` |
-| `Please install the correct version of RSL-RL` | Isaac Lab старше 2.3 | поставить Isaac Lab 2.3.2 (раздел 1) |
-| первый запуск висит на сером окне | компилируются шейдеры | подождать 5–10 минут |
-| `CUDA out of memory` | мало памяти видеокарты | `--num_envs 1024` или меньше |
-| `play.py` не находит модель: `No runs present in the directory` или `FileNotFoundError: .../logs/rsl_rl/...` | терминал не в корне репозитория или обучения ещё не было | `cd ~/wheel-legged-isaaclab`; проверить, что есть `logs/rsl_rl/wheel_legged_flat/` |
-| `play.py --checkpoint model_100.pt` не находит файл | в `play.py` `--checkpoint` — это путь к файлу | указать путь целиком: `logs/rsl_rl/.../model_100.pt` |
-| клавиши в `play_keyboard.py` не работают, буквы печатаются в терминале | фокус в терминале | кликнуть мышкой по окну Isaac Sim |
-| в Rough-обучении `normal expects all elements of std >= 0.0` | NaN в данных | в этой версии исправлено (`base_height_l2_safe`, защита в `train.py`, `noise_std_type="log"`); если появилось после твоих изменений, ищи, какая награда даёт inf |
-| `No space left on device` | закончилось место на диске | кэш Isaac Sim лежит в `~/.cache/ov`, логи в `~/.nvidia-omniverse/logs`, старые запуски в `logs/rsl_rl/` |
-| `Exception: ... ProxyArray`, `No module named 'isaaclab_physx'` и похожие | запуск на Isaac Lab 3 | использовать Isaac Lab 2.3.2 или см. раздел 10 |
+| `ModuleNotFoundError: No module named 'isaacsim'` or `'isaaclab'` | the environment is not active | `source ~/env_isaaclab/bin/activate` |
+| `No module named 'wheel_legged'` or an empty table in `list_envs.py` | the project is not installed | `pip install -e source/wheel_legged` from the repository root |
+| `gymnasium.error.NameNotFound: Environment WheelLegged-...` | typo in `--task` | task names: `python scripts/list_envs.py` |
+| `Please install the correct version of RSL-RL` | Isaac Lab older than 2.3 | install Isaac Lab 2.3.2 (section 1) |
+| the first launch hangs on a grey window | shaders are compiling | wait 5–10 minutes |
+| `CUDA out of memory` | not enough GPU memory | `--num_envs 1024` or fewer |
+| `play.py` cannot find a model: `No runs present in the directory` or `FileNotFoundError: .../logs/rsl_rl/...` | the terminal is not in the repository root, or nothing has been trained yet | `cd ~/wheel-legged-isaaclab`; check that `logs/rsl_rl/wheel_legged_flat/` exists |
+| `play.py --checkpoint model_100.pt` cannot find the file | in `play.py`, `--checkpoint` is a file path | give the full path: `logs/rsl_rl/.../model_100.pt` |
+| keys in `play_keyboard.py` do nothing, letters appear in the terminal | the terminal has focus | click on the Isaac Sim window |
+| `normal expects all elements of std >= 0.0` during Rough training | NaN in the data | fixed in this version (`base_height_l2_safe`, the guard in `train.py`, `noise_std_type="log"`); if it appears after your changes, look for a reward that returns inf |
+| `No space left on device` | the disk is full | Isaac Sim cache is in `~/.cache/ov`, logs in `~/.nvidia-omniverse/logs`, old runs in `logs/rsl_rl/` |
+| `Exception: ... ProxyArray`, `No module named 'isaaclab_physx'` and similar | running on Isaac Lab 3 | use Isaac Lab 2.3.2 or see section 10 |
 
-## 10. Isaac Sim 6 и Isaac Lab 3
+## 10. Isaac Sim 6 and Isaac Lab 3
 
-Isaac Sim 6.x работает только с Isaac Lab 3.0, а в нём изменился API. Код этого проекта на нём
-не запустится. Самый простой путь — поставить рядом Isaac Sim 5.1 + Isaac Lab 2.3.2 по разделу 2.
-Это отдельное окружение, установку Isaac Sim 6 оно не трогает.
+Isaac Sim 6.x works only with Isaac Lab 3.0, whose API has changed, so this project's code will not run on it.
+The simplest option is to install Isaac Sim 5.1 + Isaac Lab 2.3.2 next to it, as in section 2.
+It is a separate environment and does not touch the Isaac Sim 6 installation.
 
-Для тех, кто захочет перенести проект на Isaac Lab 3.0, основные отличия из официального
-руководства *Migrating to 3.0* (в документации Isaac Lab):
+For anyone who wants to port the project to Isaac Lab 3.0, the main differences from the official
+*Migrating to 3.0* guide (Isaac Lab documentation):
 
-| Что | Isaac Lab 2.3 (этот проект) | Isaac Lab 3.0 |
+| What | Isaac Lab 2.3 (this project) | Isaac Lab 3.0 |
 |---|---|---|
 | Python | 3.11 | 3.12 |
-| Запуск обучения | `python scripts/rsl_rl/train.py ...` | `uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task ...` |
-| Данные робота и датчиков (`robot.data.joint_pos`, `ray_hits_w`) | `torch.Tensor` | `ProxyArray`, тензор через `.torch` — нужно поправить `mdp/rewards.py` и `play_keyboard.py` |
-| Пределы моторов | `effort_limit_sim`, `velocity_limit_sim` | `joint_effort_limit`, `joint_velocity_limit` (старые имена пока работают с предупреждением) |
-| Кватернионы | `(w, x, y, z)` | `(x, y, z, w)` (в этом проекте кватернионы явно не задаются) |
-| Камера (`env_cfg.viewer`) | `ViewerCfg` | устарел, см. руководство |
-| Запись видео | `gym.wrappers.RecordVideo` | заменена |
+| Launching training | `python scripts/rsl_rl/train.py ...` | `uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task ...` |
+| Robot and sensor data (`robot.data.joint_pos`, `ray_hits_w`) | `torch.Tensor` | `ProxyArray`, tensor via `.torch` — `mdp/rewards.py` and `play_keyboard.py` need changes |
+| Motor limits | `effort_limit_sim`, `velocity_limit_sim` | `joint_effort_limit`, `joint_velocity_limit` (old names still work with a warning) |
+| Quaternions | `(w, x, y, z)` | `(x, y, z, w)` (this project does not set quaternions explicitly) |
+| Camera (`env_cfg.viewer`) | `ViewerCfg` | deprecated, see the guide |
+| Video recording | `gym.wrappers.RecordVideo` | replaced |
 
-Скрипты `train.py` и `play.py` в этом случае проще взять из Isaac Lab 3.0 и заново добавить в них
-изменения проекта (они помечены в коде `[проект]`).
+In that case it is easier to take `train.py` and `play.py` from Isaac Lab 3.0 and re-apply the project changes
+(they are marked `[project]` in the code).

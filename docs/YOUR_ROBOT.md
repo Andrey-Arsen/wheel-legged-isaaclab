@@ -1,63 +1,63 @@
-# Как обучить СВОЕГО двуногого колёсного робота
+# How to train YOUR OWN two-legged wheeled robot
 
-Подходит для робота с **двумя ногами по два звена (бедро + голень) и колесом на конце каждой ноги**:
-6 моторов (2 бедра, 2 колена, 2 колеса). Схема как у Ascento, Diablo, Flamingo и у робота из этого репозитория.
+This works for a robot with **two legs of two links each (thigh + shank) and a wheel at the end of each leg**:
+6 motors (2 hips, 2 knees, 2 wheels). The same layout as Ascento, Diablo, Flamingo and the robot in this repository.
 
-Время: 30–60 минут настройки + ~20 минут обучения на ровном полу (RTX 4080/5080).
+Time: 30–60 minutes of setup + ~20 minutes of training on flat ground (RTX 4080/5080).
 
 ---
 
-## Шаг 0. Что понадобится
+## Step 0. What you need
 
-> Робота ещё нет даже в CAD? Начни с [create_custom_robot.md](create_custom_robot.md) — моделирование в Fusion 360 с нуля.
+> No robot even in CAD yet? Start with [create_custom_robot.md](create_custom_robot.md): modelling in Fusion 360 from scratch.
 
-* **URDF робота с мешами** (STL/OBJ). Экспортировать можно из:
+* **The robot URDF with meshes** (STL/OBJ). It can be exported from:
   Fusion 360 → [fusion2urdf](https://github.com/syuntoku14/fusion2urdf),
   SolidWorks → [sw_urdf_exporter](http://wiki.ros.org/sw_urdf_exporter),
   Onshape → [onshape-to-robot](https://github.com/Rhoban/onshape-to-robot);
-* **массы деталей** (взвесить или взять из CAD с правильными материалами);
-* **данные моторов**: пиковый момент (Нм) и максимальная скорость (рад/с).
+* **part masses** (weigh them, or take them from CAD with correct materials);
+* **motor data**: peak torque (Nm) and maximum speed (rad/s).
 
 ---
 
-## Шаг 1. Положить описание робота в репозиторий
+## Step 1. Put the robot description into the repository
 
 ```
 robot_description/
 └── my_robot_description/
-    ├── urdf/my_robot.urdf        (или .xacro)
+    ├── urdf/my_robot.urdf        (or .xacro)
     └── meshes/*.stl
 ```
 
-## Шаг 2. Осмотреть URDF
+## Step 2. Inspect the URDF
 
 ```bash
 python3 scripts/tools/inspect_urdf.py robot_description/my_robot_description/urdf/my_robot.urdf
 ```
 
-Выпиши из вывода:
+Write down from the output:
 
-| Что | Где в выводе | Пример (этот робот) |
+| What | Where in the output | Example (this robot) |
 |---|---|---|
-| имена 6 суставов | `=== СУСТАВЫ ===` | `left_hip_joint` … |
-| ось каждого сустава | `ось +X / -X …` | левые −X, правые +X |
-| имена звеньев | `=== ЗВЕНЬЯ ===` | `base_link`, `left_up_1` … |
-| общая масса | `ИТОГО МАССА` | 96 кг (⚠ неправильная) |
-| радиус колеса, центр колеса | `=== ПОХОЖЕ НА КОЛЁСА ===` | 0.078 м, центр ±0.02 по X |
-| куда едет робот | `робот едет вдоль …` | вдоль Y |
-| длины звеньев | разница `позиция` у бедра, колена и колеса | 0.30 и 0.30 м |
-| высота оси бедра над низом корпуса | `позиция` бедра (Z) и габариты корпуса (Z min) | 0.07 м |
+| names of the 6 joints | `=== JOINTS ===` | `left_hip_joint` … |
+| axis of every joint | `axis +X / -X …` | left −X, right +X |
+| link names | `=== LINKS ===` | `base_link`, `left_up_1` … |
+| total mass | `TOTAL MASS` | 96 kg (⚠ wrong) |
+| wheel radius, wheel centre | `=== LOOKS LIKE WHEELS ===` | 0.078 m, centre ±0.02 in X |
+| which way the robot drives | `robot drives along …` | along Y |
+| link lengths | difference of `position` between hip, knee and wheel | 0.30 and 0.30 m |
+| hip axis height above the bottom of the body | hip `position` (Z) and body bounds (Z min) | 0.07 m |
 
-## Шаг 3. Настроить `scripts/tools/make_isaac_urdf.py`
+## Step 3. Configure `scripts/tools/make_isaac_urdf.py`
 
-Меняется только блок **НАСТРОЙКИ РОБОТА** в начале файла.
+Only the **ROBOT SETTINGS** block at the top of the file changes.
 
 ```python
 DEFAULT_IN = ... "robot_description/my_robot_description/urdf/my_robot.urdf"
 
-FORWARD_YAW = 0.0            # робот едет вдоль +X -> 0;  вдоль +Y -> -pi/2;  вдоль -Y -> +pi/2;  вдоль -X -> pi
+FORWARD_YAW = 0.0            # robot drives along +X -> 0;  along +Y -> -pi/2;  along -Y -> +pi/2;  along -X -> pi
 
-JOINT_MAP = {                # имя в URDF -> (имя в Isaac, тип, нижний, верхний предел [рад], effort, velocity)
+JOINT_MAP = {                # name in URDF -> (name in Isaac, type, lower, upper limit [rad], effort, velocity)
     "j_hip_L":   ("left_hip_joint",    "revolute", -1.5, 1.5, 30, 30),
     "j_knee_L":  ("left_knee_joint",   "revolute",  0.0, 2.6, 30, 30),
     "j_wheel_L": ("left_wheel_joint",  "continuous", None, None, 10, 40),
@@ -65,114 +65,114 @@ JOINT_MAP = {                # имя в URDF -> (имя в Isaac, тип, ни�
     "j_knee_R":  ("right_knee_joint",  "revolute", -2.6, 0.0, 30, 30),
     "j_wheel_R": ("right_wheel_joint", "continuous", None, None, 10, 40),
 }
-LINK_MAP = {                 # имя в URDF -> имя в Isaac
+LINK_MAP = {                 # name in URDF -> name in Isaac
     "body":     "base_link",
     "thigh_L":  "left_thigh",   "shank_L": "left_shank",   "wheel_L": "left_wheel",
     "thigh_R":  "right_thigh",  "shank_R": "right_shank",  "wheel_R": "right_wheel",
 }
 REAL_MASS = {"body": 6.0, "thigh_L": 0.8, "thigh_R": 0.8, "shank_L": 0.4, "shank_R": 0.4,
-             "wheel_L": 1.0, "wheel_R": 1.0}          # кг; None = оставить из CAD
+             "wheel_L": 1.0, "wheel_R": 1.0}          # kg; None = keep the CAD value
 WHEEL_RADIUS = 0.08
-WHEEL_CENTER = {"wheel_L": (0, 0, 0), "wheel_R": (0, 0, 0)}   # центр колеса в системе звена колеса
+WHEEL_CENTER = {"wheel_L": (0, 0, 0), "wheel_R": (0, 0, 0)}   # wheel centre in the wheel link frame
 ```
 
-**Имена в Isaac лучше оставить как в примере**: `left_/right_` + `hip_joint / knee_joint / wheel_joint`
-и звенья `*_thigh / *_shank / *_wheel`. Тогда среда, награды и скрипты заработают без правок:
-они ищут суставы по шаблонам `.*_hip_joint`, `.*_knee_joint`, `.*_wheel_joint`, а звенья по `.*_(thigh|shank)` и `base`.
+**Keep the Isaac names as in the example**: `left_/right_` + `hip_joint / knee_joint / wheel_joint`
+and links `*_thigh / *_shank / *_wheel`. Then the environment, rewards and scripts work without changes:
+they find joints by the patterns `.*_hip_joint`, `.*_knee_joint`, `.*_wheel_joint`, and links by `.*_(thigh|shank)` and `base`.
 
-**Пределы суставов** задай с запасом вокруг позы стойки, но так, чтобы нога не пролезала сквозь корпус.
-Если не знаешь, начни с ±1.5 рад от стойки.
+**Joint limits**: leave a margin around the standing pose, but do not let the leg pass through the body.
+If unsure, start with ±1.5 rad around the standing pose.
 
-Запусти:
+Run:
 ```bash
 python3 scripts/tools/make_isaac_urdf.py
 ```
 
-## Шаг 4. Задать массу
+## Step 4. Set the mass
 
-Всё про массы — в разделе [«Как задать массу робота»](SCRIPTS.md#как-задать-массу-робота).
-Если `inspect_urdf.py` показал больше 40 кг для робота размером с собаку, CAD посчитал детали сплошными:
-обязательно задай `REAL_MASS`.
+Everything about masses is in [“How to set the robot mass”](SCRIPTS.md#how-to-set-the-robot-mass).
+If `inspect_urdf.py` shows more than 40 kg for a dog-sized robot, CAD treated the parts as solid:
+you must set `REAL_MASS`.
 
-Грубая оценка, если взвесить нечем:
-корпус = рама + аккумулятор (~1 кг на 200 Вт·ч) + электроника + моторы, которые стоят в корпусе;
-звено ноги из алюминия/пластика = 0.3–1.5 кг + мотор на нём (0.3–0.6 кг каждый);
-колесо с мотором-колесом = 0.8–2 кг.
+A rough estimate if you cannot weigh the parts:
+body = frame + battery (~1 kg per 200 Wh) + electronics + motors mounted in the body;
+an aluminium/plastic leg link = 0.3–1.5 kg + the motor on it (0.3–0.6 kg each);
+a wheel with a hub motor = 0.8–2 kg.
 
-## Шаг 5. Настроить робота: `source/wheel_legged/wheel_legged/robots/wheel_legged_robot.py`
+## Step 5. Configure the robot: `source/wheel_legged/wheel_legged/robots/wheel_legged_robot.py`
 
 ```python
-# моторы (из даташитов!)
-LEG_EFFORT_LIMIT   = 24.0   # Нм, пиковый момент мотора бедра/колена
-LEG_VELOCITY_LIMIT = 30.0   # рад/с
-LEG_STIFFNESS      = 80.0   # Kp. Ориентир: Kp ≈ 5 × (масса_робота × 9.81 / 2 × длина_бедра)
+# motors (from the datasheets!)
+LEG_EFFORT_LIMIT   = 24.0   # Nm, peak torque of the hip/knee motor
+LEG_VELOCITY_LIMIT = 30.0   # rad/s
+LEG_STIFFNESS      = 80.0   # Kp. Rule of thumb: Kp ≈ 5 × (robot_mass × 9.81 / 2 × thigh_length)
 LEG_DAMPING        = 2.0    # Kd ≈ Kp / 40
-WHEEL_EFFORT_LIMIT = 10.0   # Нм
-WHEEL_VELOCITY_LIMIT = 40.0 # рад/с
-WHEEL_DAMPING      = 1.0    # регулятор скорости колеса
+WHEEL_EFFORT_LIMIT = 10.0   # Nm
+WHEEL_VELOCITY_LIMIT = 40.0 # rad/s
+WHEEL_DAMPING      = 1.0    # wheel velocity controller gain
 
-# геометрия (из inspect_urdf.py)
+# geometry (from inspect_urdf.py)
 THIGH_LEN = 0.30
 SHANK_LEN = 0.30
 WHEEL_RADIUS = 0.078
 HIP_HEIGHT_IN_BASE = 0.07
 
-# стойка
-STAND_LEG_LEN = 0.45        # расстояние бедро -> колесо в стойке (обычно 70–80% от THIGH_LEN + SHANK_LEN)
+# standing pose
+STAND_LEG_LEN = 0.45        # hip -> wheel distance when standing (usually 70–80% of THIGH_LEN + SHANK_LEN)
 ```
 
-Формула `HIP_STAND` / `KNEE_STAND` рассчитана на **нулевую позу этого робота** (q=0: нога сложена и лежит
-горизонтально). Если в твоём URDF q=0 — это прямая нога вниз (частый случай), то для колена назад:
+The `HIP_STAND` / `KNEE_STAND` formula assumes **this robot's zero pose** (q=0: the leg is folded and lies
+horizontally). If in your URDF q=0 means a straight leg pointing down (a common case), then for a backward knee:
 ```python
-HIP_STAND  = -_a1              # бедро отклонено назад... знак зависит от оси!
+HIP_STAND  = -_a1              # thigh tilted back... the sign depends on the axis!
 KNEE_STAND = _a1 + _a2
 ```
-Знаки зависят от направления осей, поэтому **проверь глазами**:
+The signs depend on the axis directions, so **check visually**:
 
 ```bash
 python scripts/tools/check_robot.py --hang
 ```
 
-Робот повиснет в воздухе в позе стойки. Должно быть так:
-* колесо **под** бедром (не впереди и не сзади);
-* оба колена смотрят **в одну сторону**: обе ноги зеркальны друг другу;
-* «вперёд» робота совпадает с **красной осью X** (если нет, поменяй `FORWARD_YAW`).
+The robot hangs in the air in the standing pose. It should look like this:
+* the wheel is **under** the hip (not in front of it, not behind it);
+* both knees point **the same way**: the legs mirror each other;
+* the robot's "forward" matches the **red X axis** (if not, change `FORWARD_YAW`).
 
-Если нога выгнута не туда, поменяй знак у `HIP_STAND` или `KNEE_STAND`. Не забудь, что для левой ноги
-в `init_state.joint_pos` знаки противоположные, если оси зеркальны (−X / +X). Если оси одинаковые
-(обе +X), убери минусы у левой ноги.
+If a leg bends the wrong way, flip the sign of `HIP_STAND` or `KNEE_STAND`. Remember that for the left leg
+the signs in `init_state.joint_pos` are opposite when the axes are mirrored (−X / +X). If the axes are the same
+(both +X), remove the minus signs for the left leg.
 
-## Шаг 6. Проверить, что робот держит вес
+## Step 6. Check that the robot holds its weight
 
 ```bash
 python scripts/tools/check_robot.py --headless
 ```
-* `TOTAL MASS` — твоя масса;
-* в первые 0.2 с `tau` у колен **не должен** сразу упираться в `LEG_EFFORT_LIMIT`.
-  Если упирается, моторы слабые для такой массы или слишком мал `LEG_STIFFNESS`;
-* робот упадёт примерно через 1 с: это нормально, нейросети ещё нет.
+* `TOTAL MASS` — your mass;
+* during the first 0.2 s the knee `tau` must **not** immediately hit `LEG_EFFORT_LIMIT`.
+  If it does, the motors are too weak for this mass or `LEG_STIFFNESS` is too low;
+* the robot falls after about 1 s: that is expected, there is no neural network yet.
 
-## Шаг 7. Обучить
+## Step 7. Train
 
 ```bash
-python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless --max_iterations 300   # быстрый тест
+python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless --max_iterations 300   # quick test
 ```
-В выводе смотри на `Mean episode length`: если за 100–300 итераций он дорос до сотен и почти до 1000, всё настроено правильно.
-Дальше полное обучение и неровная местность:
+Watch `Mean episode length` in the output: if it reaches hundreds, close to 1000, within 100–300 iterations, the setup is right.
+Then full training and rough terrain:
 
 ```bash
 python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless
-python scripts/rsl_rl/train.py --task WheelLegged-Rough-v0 --headless --init_from logs/rsl_rl/wheel_legged_flat/<папка>/model_2999.pt
+python scripts/rsl_rl/train.py --task WheelLegged-Rough-v0 --headless --init_from logs/rsl_rl/wheel_legged_flat/<folder>/model_2999.pt
 python scripts/rsl_rl/play_keyboard.py
 ```
 
-## Если не учится
+## If it does not learn
 
-| Симптом | Вероятная причина | Что сделать |
+| Symptom | Likely cause | What to do |
 |---|---|---|
-| `episode_length` около 20–50 и не растёт | поза стойки неправильная, робот падает сразу | `check_robot.py --hang` |
-| ноги «проваливаются» | моторы слабые / мал Kp | ↑ `LEG_STIFFNESS`, проверь `LEG_EFFORT_LIMIT` и массу |
-| робот едет боком или назад, когда просят вперёд | неверный `FORWARD_YAW` | поменяй, перегенерируй URDF |
-| колёса буксуют | мал момент колеса / мала масса | ↑ `WHEEL_EFFORT_LIMIT`, проверь массы |
-| ошибка `body_names ... not found` | звенья названы не по шаблону | используй имена `base`, `*_thigh`, `*_shank` или поправь `flat_env_cfg.py` |
-| ошибка `joint_names ... not found` | суставы названы не по шаблону | `*_hip_joint`, `*_knee_joint`, `*_wheel_joint` |
+| `episode_length` around 20–50 and not growing | wrong standing pose, the robot falls immediately | `check_robot.py --hang` |
+| legs "sink" | weak motors / low Kp | ↑ `LEG_STIFFNESS`, check `LEG_EFFORT_LIMIT` and the mass |
+| the robot drives sideways or backwards when asked to go forward | wrong `FORWARD_YAW` | change it, regenerate the URDF |
+| wheels slip | low wheel torque / low mass | ↑ `WHEEL_EFFORT_LIMIT`, check the masses |
+| error `body_names ... not found` | links not named by the pattern | use the names `base`, `*_thigh`, `*_shank` or edit `flat_env_cfg.py` |
+| error `joint_names ... not found` | joints not named by the pattern | `*_hip_joint`, `*_knee_joint`, `*_wheel_joint` |

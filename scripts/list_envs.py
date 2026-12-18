@@ -3,13 +3,13 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Печатает таблицу задач WheelLegged-*. Проверка, что пакет проекта установлен и задачи зарегистрированы.
+"""Prints a table of the WheelLegged-* tasks. Checks that the project package is installed and the tasks are registered.
 
-Запуск: python scripts/list_envs.py
-Должно появиться 4 строки: WheelLegged-Flat-v0, WheelLegged-Flat-Play-v0, WheelLegged-Rough-v0,
-WheelLegged-Rough-Play-v0. Если таблица пустая, пакет не установлен: pip install -e source/wheel_legged
+Run: python scripts/list_envs.py
+4 rows should appear: WheelLegged-Flat-v0, WheelLegged-Flat-Play-v0, WheelLegged-Rough-v0,
+WheelLegged-Rough-Play-v0. If the table is empty, the package is not installed: pip install -e source/wheel_legged
 
-Основа - скрипт Isaac Lab scripts/environments/list_envs.py, фильтр изменён на "WheelLegged".
+Based on the Isaac Lab script scripts/environments/list_envs.py, with the filter changed to "WheelLegged".
 """
 
 """Launch Isaac Sim Simulator first."""

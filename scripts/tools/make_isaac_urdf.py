@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Делает из ROS-описания robot_description/wheel_legged_description (экспорт Fusion 360) чистый URDF для Isaac Lab.
+"""Turns the ROS description robot_description/wheel_legged_description (Fusion 360 export) into a clean URDF for Isaac Lab.
 
-Что исправляется и ПОЧЕМУ:
-  1. Имена суставов уже понятные (left_hip_joint...). В исходном CAD-экспорте они назывались
-     "Revolute 1/5/6/7/8/9" — соответствие см. в README.
-  2. Все суставы были "continuous" (без пределов). Для бедра и колена ставим "revolute" с пределами,
-     колёса остаются continuous.
-  3. В CAD робот смотрит вперёд по оси +Y, а Isaac Lab считает "вперёд" = +X
-     (команды скорости lin_vel_x, награды и т.д.). Добавляем корневое звено "base",
-     повёрнутое на -90° вокруг Z. base_link приклеен к нему fixed-суставом и при импорте сливается с ним.
-  4. Колесо как меш из 400 треугольников катится "угловато". Для коллизии колеса ставим сферу
-     того же радиуса — катится идеально гладко (стандартный трюк для колёсно-ногих роботов).
-  5. Пути package://... заменяются на относительные ../meshes/..., чтобы не нужен был ROS.
+What is fixed and WHY:
+  1. Joint names are already readable (left_hip_joint...). In the original CAD export they were called
+     "Revolute 1/5/6/7/8/9"; the mapping is in the README.
+  2. Every joint was "continuous" (no limits). Hip and knee become "revolute" with limits,
+     the wheels stay continuous.
+  3. In CAD the robot faces +Y, while Isaac Lab treats "forward" as +X
+     (velocity commands lin_vel_x, rewards, etc.). We add a root link "base"
+     rotated by -90° around Z. base_link is attached to it with a fixed joint and merged into it on import.
+  4. A wheel made of a 400-triangle mesh rolls "angularly". For the wheel collision we use a sphere
+     of the same radius, which rolls perfectly smoothly (a standard trick for wheel-legged robots).
+  5. package://... paths are replaced with relative ../meshes/... paths, so ROS is not needed.
+  6. Masses are replaced with the real ones (REAL_MASS), inertia is rescaled.
 
-Запуск (обычный python, Isaac не нужен):
+Run (plain python, no Isaac needed):
   python3 scripts/tools/make_isaac_urdf.py
 """
 
@@ -29,24 +30,24 @@ DEFAULT_IN = os.path.join(ROOT, "robot_description", "wheel_legged_description",
 DEFAULT_OUT = os.path.join(ROOT, "source", "wheel_legged", "wheel_legged", "assets", "urdf", "wheel_legged.urdf")
 
 # ╔══════════════════════════════════════════════════════════════════════════════════════════╗
-# ║  НАСТРОЙКИ РОБОТА. Для своего робота меняешь только этот блок                            ║
-# ║  (все числа берутся из:  python3 scripts/tools/inspect_urdf.py <твой.urdf>)              ║
+# ║  ROBOT SETTINGS. For your own robot, change only this block                              ║
+# ║  (all numbers come from:  python3 scripts/tools/inspect_urdf.py <your.urdf>)             ║
 # ╚══════════════════════════════════════════════════════════════════════════════════════════╝
 
-# Куда "смотрит" робот в CAD. Isaac Lab считает вперёд = +X корня.
-#   робот едет вдоль +X ->  0.0
-#   робот едет вдоль +Y -> -math.pi / 2   (наш случай: колёса крутятся вокруг X)
-#   робот едет вдоль -Y -> +math.pi / 2
-#   робот едет вдоль -X ->  math.pi
+# Which way the robot faces in CAD. Isaac Lab treats forward = +X of the root.
+#   robot drives along +X ->  0.0
+#   robot drives along +Y -> -math.pi / 2   (our case: the wheels spin around X)
+#   robot drives along -Y -> +math.pi / 2
+#   robot drives along -X ->  math.pi
 FORWARD_YAW = -math.pi / 2
 
-# имя сустава в URDF -> (имя в Isaac, тип, нижний предел, верхний предел, effort [Нм], velocity [рад/с])
-# effort/velocity здесь не важны: реальные пределы моторов задаются в robots/wheel_legged_robot.py.
-# ВНИМАНИЕ: у левой ноги ось сустава -X, у правой +X (зеркально). Поэтому одинаковая поза ног
-# = противоположные знаки углов: left_hip = -right_hip, left_knee = -right_knee.
-# Геометрия: q=0 -> нога сложена и лежит горизонтально назад.
-#   right_hip = +pi/2  -> бедро смотрит вертикально вниз
-#   right_knee = 0     -> колено полностью сложено, right_knee = -pi -> нога выпрямлена
+# joint name in URDF -> (name in Isaac, type, lower limit, upper limit, effort [Nm], velocity [rad/s])
+# effort/velocity do not matter here: the real motor limits are set in robots/wheel_legged_robot.py.
+# NOTE: the left leg's joint axis is -X, the right leg's is +X (mirrored). So the same leg pose
+# = opposite angle signs: left_hip = -right_hip, left_knee = -right_knee.
+# Geometry: q=0 -> the leg is folded and lies horizontally, pointing back.
+#   right_hip = +pi/2  -> the thigh points straight down
+#   right_knee = 0     -> knee fully folded, right_knee = -pi -> leg straight
 JOINT_MAP = {
     "left_hip_joint": ("left_hip_joint",   "revolute",  -2.6, 0.3, 200.0, 20.0),
     "left_knee_joint": ("left_knee_joint",  "revolute",   0.2, 2.9, 200.0, 20.0),
@@ -55,9 +56,9 @@ JOINT_MAP = {
     "right_knee_joint": ("right_knee_joint", "revolute",  -2.9, -0.2, 200.0, 20.0),
     "right_wheel_joint": ("right_wheel_joint", "continuous", None, None, 60.0, 40.0),
 }
-# имя звена в URDF -> имя в Isaac. Среда ищет звенья по шаблонам: "base" (корпус, создаётся сам),
-# ".*_thigh" / ".*_shank" (касание землёй = штраф), колёса — по суставам ".*_wheel_joint".
-# Звенья, которых нет в словаре, сохраняют своё имя.
+# link name in URDF -> name in Isaac. The environment finds links by patterns: "base" (body, created here),
+# ".*_thigh" / ".*_shank" (touching the ground = penalty), wheels via the joints ".*_wheel_joint".
+# Links missing from this dictionary keep their names.
 LINK_MAP = {
     "base_link": "base_link",
     "left_up_1": "left_thigh",
@@ -67,39 +68,39 @@ LINK_MAP = {
     "right_low_1": "right_shank",
     "right_wheel_1": "right_wheel",
 }
-# ---- РЕАЛЬНЫЕ массы (кг). CAD дал 96 кг, потому что Fusion считал детали сплошной сталью.
-# Оценка для робота такого размера (~15 кг всего). Поменяй, когда взвесишь детали.
-# Инерция масштабируется пропорционально (форма та же), центр масс берётся из CAD.
-# None = оставить массу из CAD.
+# ---- REAL masses (kg). CAD gave 96 kg because Fusion treated the parts as solid steel.
+# An estimate for a robot of this size (~15 kg in total). Change it once you weigh the parts.
+# Inertia is rescaled proportionally (same shape), the centre of mass is taken from CAD.
+# None = keep the CAD mass.
 REAL_MASS = {
-    "base_link": 8.0,     # корпус: рама + аккумулятор + электроника (+ моторы бёдер, если они в корпусе)
-    "left_up_1": 1.2,     # бедро (+ мотор колена, если он на бедре)
+    "base_link": 8.0,     # body: frame + battery + electronics (+ hip motors, if they sit in the body)
+    "left_up_1": 1.2,     # thigh (+ knee motor, if it sits on the thigh)
     "right_up_1": 1.2,
-    "left_low_1": 0.6,    # голень
+    "left_low_1": 0.6,    # shank
     "right_low_1": 0.6,
-    "left_wheel_1": 1.5,  # колесо + мотор-колесо
+    "left_wheel_1": 1.5,  # wheel + hub motor
     "right_wheel_1": 1.5,
 }
-WHEEL_RADIUS = 0.078  # из габаритов STL колеса (диаметр 156 мм)
-# центр колеса в системе координат звена колеса (колесо толщиной 40 мм смещено наружу)
+WHEEL_RADIUS = 0.078  # from the wheel STL bounds (diameter 156 mm)
+# wheel centre in the wheel link frame (the 40 mm wide wheel is offset outwards)
 WHEEL_CENTER = {"left_wheel_1": (-0.02, 0.0, 0.0), "right_wheel_1": (0.02, 0.0, 0.0)}
 
 
-# ═══════════════════════════════ конец настроек ═══════════════════════════════════════════════
+# ═══════════════════════════════ end of settings ══════════════════════════════════════════════
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default=DEFAULT_IN, help="исходный URDF/xacro")
-    ap.add_argument("--output", default=DEFAULT_OUT, help="куда записать URDF для Isaac")
-    ap.add_argument("--meshes", default=None, help="папка с STL (по умолчанию <input>/../meshes)")
+    ap.add_argument("--input", default=DEFAULT_IN, help="source URDF/xacro")
+    ap.add_argument("--output", default=DEFAULT_OUT, help="where to write the URDF for Isaac")
+    ap.add_argument("--meshes", default=None, help="folder with the STL files (default <input>/../meshes)")
     args = ap.parse_args()
     mesh_src = args.meshes or os.path.join(os.path.dirname(os.path.abspath(args.input)), "..", "meshes")
 
     src = ET.parse(args.input).getroot()
     robot = ET.Element("robot", name="wheel_legged")
 
-    # (3) новый корень "base", повёрнутый на FORWARD_YAW, чтобы +X(base) = "вперёд" робота
+    # (3) new root "base" rotated by FORWARD_YAW so that +X(base) = the robot's "forward"
     children = {j.find("child").get("link") for j in src.findall("joint")}
     cad_root = [l.get("name") for l in src.findall("link") if l.get("name") not in children][0]
     ET.SubElement(robot, "link", name="base")
@@ -121,16 +122,16 @@ def main():
                 inr.set(a, f"{float(inr.get(a)) * k:.6g}")
         for child in link:
             if child.tag == "collision" and old in WHEEL_CENTER:
-                # (4) сфера вместо меша для колеса
+                # (4) a sphere instead of the mesh for the wheel
                 col = ET.SubElement(new_link, "collision")
                 ET.SubElement(col, "origin", xyz="%g %g %g" % WHEEL_CENTER[old], rpy="0 0 0")
                 geo = ET.SubElement(col, "geometry")
                 ET.SubElement(geo, "sphere", radius=str(WHEEL_RADIUS))
                 continue
-            # убрать material (материалы определены в другом xacro-файле)
+            # drop material (materials are defined in another xacro file)
             for m in child.findall("material"):
                 child.remove(m)
-            # (5) пути к мешам
+            # (5) mesh paths
             for mesh in child.iter("mesh"):
                 fname = os.path.basename(mesh.get("filename"))
                 mesh.set("filename", f"../meshes/{fname}")
@@ -139,7 +140,7 @@ def main():
     for joint in src.findall("joint"):
         old = joint.get("name")
         if old not in JOINT_MAP:
-            print(f"[WARN] сустав {old!r} не описан в JOINT_MAP -> копирую как есть")
+            print(f"[WARN] joint {old!r} is not in JOINT_MAP -> copying it as is")
             el = ET.fromstring(ET.tostring(joint))
             for tag in ("parent", "child"):
                 el.find(tag).set("link", LINK_MAP.get(el.find(tag).get("link"), el.find(tag).get("link")))
@@ -158,7 +159,7 @@ def main():
             lim.set("upper", str(hi))
         ET.SubElement(nj, "dynamics", damping="0.0", friction="0.0")
 
-    # меши: единственный источник — папка meshes рядом с исходным URDF, копируем в assets пакета
+    # meshes: the only source is the meshes folder next to the source URDF; copy them into the package assets
     mesh_out = os.path.join(os.path.dirname(os.path.abspath(args.output)), "..", "meshes")
     os.makedirs(mesh_out, exist_ok=True)
     for f in os.listdir(mesh_src):
@@ -169,7 +170,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w") as f:
         src_rel = os.path.relpath(os.path.abspath(args.input), os.path.abspath(ROOT))
-        f.write(f'<?xml version="1.0"?>\n<!-- СГЕНЕРИРОВАНО scripts/tools/make_isaac_urdf.py из {src_rel}. Не редактируй руками. -->\n')
+        f.write(f'<?xml version="1.0"?>\n<!-- GENERATED by scripts/tools/make_isaac_urdf.py from {src_rel}. Do not edit by hand. -->\n')
         f.write(ET.tostring(robot, encoding="unicode"))
         f.write("\n")
     print("written:", os.path.abspath(args.output))

@@ -1,117 +1,117 @@
-# Все скрипты: что делают и как запускать
+# All scripts: what they do and how to run them
 
-Перед любым скриптом в новом терминале:
+Before any script, in a new terminal:
 ```bash
-source ~/env_isaaclab/bin/activate      # окружение с Isaac Sim + Isaac Lab
-cd ~/wheel-legged-isaaclab              # корень репозитория: все пути ниже от него
+source ~/env_isaaclab/bin/activate      # environment with Isaac Sim + Isaac Lab
+cd ~/wheel-legged-isaaclab              # repository root: all paths below are relative to it
 ```
 
-Обычный порядок работы:
+The usual workflow:
 
 ```
 inspect_urdf.py ──► make_isaac_urdf.py ──► check_robot.py ──► train.py (Flat) ──► play.py / play_keyboard.py
-  (осмотреть)        (URDF для Isaac)      (робот грузится?)        │
-                                                                    └──► train.py (Rough, --init_from) ──► play…
+  (inspect)          (URDF for Isaac)      (does it load?)          │
+                                                                    └──► train.py (Rough, --init_from) ──► play...
 ```
 
-| Скрипт | Нужен Isaac? | Зачем |
+| Script | Needs Isaac? | Purpose |
 |---|---|---|
-| [`scripts/tools/inspect_urdf.py`](#inspect_urdfpy) | нет | посмотреть, что внутри URDF: суставы, оси, массы, радиус колёс |
-| [`scripts/tools/make_isaac_urdf.py`](#make_isaac_urdfpy) | нет | сделать из CAD-URDF URDF для Isaac (+ реальные массы) |
-| [`scripts/tools/check_robot.py`](#check_robotpy) | да | загрузить робота, проверить суставы, массы, позу |
-| [`scripts/list_envs.py`](#list_envspy) | да | список задач `WheelLegged-*` |
-| [`scripts/rsl_rl/train.py`](#trainpy) | да | обучение |
-| [`scripts/rsl_rl/play.py`](#playpy) | да | посмотреть обученную модель + экспорт для реального робота |
-| [`scripts/rsl_rl/play_keyboard.py`](#play_keyboardpy) | да | один робот, управление с клавиатуры |
-| `scripts/rsl_rl/partial_load.py` | — | вспомогательный модуль: перенос модели между задачами (используется в train/play) |
-| `scripts/rsl_rl/cli_args.py` | — | вспомогательный модуль: общие аргументы rsl_rl (копия из Isaac Lab) |
+| [`scripts/tools/inspect_urdf.py`](#inspect_urdfpy) | no | see what is inside a URDF: joints, axes, masses, wheel radius |
+| [`scripts/tools/make_isaac_urdf.py`](#make_isaac_urdfpy) | no | turn a CAD URDF into a URDF for Isaac (+ real masses) |
+| [`scripts/tools/check_robot.py`](#check_robotpy) | yes | load the robot, check joints, masses, pose |
+| [`scripts/list_envs.py`](#list_envspy) | yes | list of `WheelLegged-*` tasks |
+| [`scripts/rsl_rl/train.py`](#trainpy) | yes | training |
+| [`scripts/rsl_rl/play.py`](#playpy) | yes | watch a trained model + export for the real robot |
+| [`scripts/rsl_rl/play_keyboard.py`](#play_keyboardpy) | yes | one robot, keyboard control |
+| `scripts/rsl_rl/partial_load.py` | — | helper module: transfer a model between tasks (used by train/play) |
+| `scripts/rsl_rl/cli_args.py` | — | helper module: common rsl_rl arguments (copied from Isaac Lab) |
 
 ---
 
 ## inspect_urdf.py
 
-**Что делает.** Читает любой URDF/xacro и печатает:
-* все звенья с массами и габаритами мешей;
-* все суставы: тип, родитель → потомок, **ось** (+X, −Y, …), положение, пределы;
-* какие суставы похожи на колёса, их **радиус** и **центр**, и куда робот едет (нужен ли поворот `FORWARD_YAW`);
-* предупреждение, если масса подозрительно большая (CAD посчитал детали сплошной сталью).
+**What it does.** Reads any URDF/xacro and prints:
+* all links with masses and mesh bounding boxes;
+* all joints: type, parent → child, **axis** (+X, −Y, ...), position, limits;
+* which joints look like wheels, their **radius** and **centre**, and the driving direction (whether `FORWARD_YAW` is needed);
+* a warning if the mass looks too large (CAD treated the parts as solid steel).
 
 ```bash
 python3 scripts/tools/inspect_urdf.py robot_description/wheel_legged_description/urdf/wheel_legged.xacro
-python3 scripts/tools/inspect_urdf.py путь/к/my_robot.urdf --meshes путь/к/meshes
+python3 scripts/tools/inspect_urdf.py path/to/my_robot.urdf --meshes path/to/meshes
 ```
 
-**Когда нужен.** Когда подключаешь своего робота: все числа для `make_isaac_urdf.py` берутся отсюда.
+**When you need it.** When plugging in your own robot: all numbers for `make_isaac_urdf.py` come from here.
 
 ---
 
 ## make_isaac_urdf.py
 
-**Что делает.** Превращает «сырой» URDF из CAD в URDF, с которым хорошо работает Isaac Lab:
+**What it does.** Turns a "raw" CAD URDF into a URDF that works well with Isaac Lab:
 
-| Проблема CAD-URDF | Что делает скрипт | Настройка в начале файла |
+| CAD URDF problem | What the script does | Setting at the top of the file |
 |---|---|---|
-| суставы `continuous` без пределов | бедру и колену ставит `revolute` с пределами | `JOINT_MAP` |
-| непонятные имена (`Revolute 1`) | переименовывает | `JOINT_MAP`, `LINK_MAP` |
-| робот смотрит не по +X | добавляет повёрнутый корень `base` | `FORWARD_YAW` |
-| колесо-меш катится угловато | коллизия колеса заменяется сферой | `WHEEL_RADIUS`, `WHEEL_CENTER` |
-| **массы неправильные** | ставит реальные массы и пересчитывает инерцию | `REAL_MASS` |
-| пути `package://` | делает относительные пути, копирует меши | — |
+| `continuous` joints without limits | makes hip and knee `revolute` with limits | `JOINT_MAP` |
+| unclear names (`Revolute 1`) | renames | `JOINT_MAP`, `LINK_MAP` |
+| the robot does not face +X | adds a rotated root link `base` | `FORWARD_YAW` |
+| the wheel mesh rolls unevenly | replaces the wheel collision with a sphere | `WHEEL_RADIUS`, `WHEEL_CENTER` |
+| **wrong masses** | sets real masses and rescales inertia | `REAL_MASS` |
+| `package://` paths | makes relative paths, copies the meshes | — |
 
 ```bash
-python3 scripts/tools/make_isaac_urdf.py                       # по умолчанию: robot_description/... -> source/.../assets/urdf/
+python3 scripts/tools/make_isaac_urdf.py                       # default: robot_description/... -> source/.../assets/urdf/
 python3 scripts/tools/make_isaac_urdf.py --input my.urdf --meshes my_meshes/
 ```
 
-**Результат:** `source/wheel_legged/wheel_legged/assets/urdf/wheel_legged.urdf` (+ меши рядом).
-Isaac Lab при следующем запуске сам заметит изменение и пересоберёт USD.
+**Result:** `source/wheel_legged/wheel_legged/assets/urdf/wheel_legged.urdf` (+ meshes next to it).
+Isaac Lab notices the change on the next launch and rebuilds the USD.
 
-### Как задать массу робота
+### How to set the robot mass
 
-Открой `scripts/tools/make_isaac_urdf.py`, найди `REAL_MASS`:
+Open `scripts/tools/make_isaac_urdf.py` and find `REAL_MASS`:
 ```python
 REAL_MASS = {
-    "base_link": 8.0,     # корпус: рама + аккумулятор + электроника
-    "left_up_1": 1.2,     # бедро
+    "base_link": 8.0,     # body: frame + battery + electronics
+    "left_up_1": 1.2,     # thigh
     "right_up_1": 1.2,
-    "left_low_1": 0.6,    # голень
+    "left_low_1": 0.6,    # shank
     "right_low_1": 0.6,
-    "left_wheel_1": 1.5,  # колесо + мотор
+    "left_wheel_1": 1.5,  # wheel + motor
     "right_wheel_1": 1.5,
 }
 ```
-* ключ — имя звена **как в исходном URDF** (см. `inspect_urdf.py`);
-* значение — масса в кг. Мотор считай частью того звена, на котором он **закреплён**
-  (мотор бедра в корпусе → к `base_link`, мотор колена на бедре → к бедру);
-* `None` — оставить массу из CAD (если в CAD правильно заданы материалы);
-* инерция пересчитывается пропорционально, центр масс берётся из CAD.
+* the key is the link name **as in the source URDF** (see `inspect_urdf.py`);
+* the value is the mass in kg. Count a motor as part of the link it is **mounted on**
+  (hip motor inside the body → `base_link`, knee motor on the thigh → thigh);
+* `None` keeps the CAD mass (if the CAD materials are correct);
+* inertia is rescaled proportionally, the centre of mass is taken from CAD.
 
-После изменения: `python3 scripts/tools/make_isaac_urdf.py`, потом `check_robot.py` (покажет `TOTAL MASS`).
-Модель, обученную на старой массе, лучше переобучить. Если масса изменилась на 10–20%, хватит
-дообучения через `--resume`.
+After a change: `python3 scripts/tools/make_isaac_urdf.py`, then `check_robot.py` (it prints `TOTAL MASS`).
+A model trained with the old mass is best retrained. If the mass changed by 10–20%, continuing training
+with `--resume` is enough.
 
-Если точные массы неизвестны, это не страшно: в обучении включена рандомизация массы корпуса
-(`add_base_mass` в `flat_env_cfg.py`, −1…+2 кг). Если не уверен, расширь этот диапазон.
+If the exact masses are unknown, that is acceptable: training randomizes the body mass
+(`add_base_mass` in `flat_env_cfg.py`, −1…+2 kg). If unsure, widen this range.
 
 ---
 
 ## check_robot.py
 
-**Что делает.** Загружает одного робота в Isaac Sim без обучения и печатает:
-имена суставов и звеньев (в том порядке, в котором их видит нейросеть), позу стойки, пределы,
-**массу каждого звена и общую массу**, размеры наблюдений и действий; затем раз в 0.2 с высоту корпуса,
-наклон и моменты в суставах.
+**What it does.** Loads one robot into Isaac Sim without training and prints:
+joint and link names (in the order the network sees them), standing pose, limits,
+**the mass of every link and the total mass**, observation and action sizes; then every 0.2 s the body height,
+tilt and joint torques.
 
 ```bash
-python scripts/tools/check_robot.py               # с окном
-python scripts/tools/check_robot.py --headless    # только текст
-python scripts/tools/check_robot.py --hang        # корпус закреплён в воздухе, ноги в позе стойки
+python scripts/tools/check_robot.py               # with a window
+python scripts/tools/check_robot.py --headless    # text only
+python scripts/tools/check_robot.py --hang        # body fixed in the air, legs in the standing pose
 ```
 
-* Без `--hang` робот без нейросети **падает примерно за 1 с**. Это нормально: он перевёрнутый маятник.
-  Проверяем загрузку, массы, что ноги держат вес (моменты не упираются в предел).
-* `--hang` — главная проверка **позы стойки** для нового робота: колесо должно быть под бедром,
-  колени смотреть в одну сторону, а «вперёд» робота совпадать с красной осью X.
+* Without `--hang` the robot **falls in about 1 s** without a network. That is expected: it is an inverted pendulum.
+  We check loading, masses, and that the legs hold the weight (torques do not hit the limit).
+* `--hang` is the main **standing pose** check for a new robot: the wheel must be under the hip,
+  both knees must point the same way, and the robot's "forward" must match the red X axis.
 
 ---
 
@@ -120,116 +120,115 @@ python scripts/tools/check_robot.py --hang        # корпус закрепл�
 ```bash
 python scripts/list_envs.py
 ```
-Печатает зарегистрированные задачи:
+Prints the registered tasks:
 
-| Задача | Что |
+| Task | Purpose |
 |---|---|
-| `WheelLegged-Flat-v0` | обучение на ровном полу (4096 роботов) |
-| `WheelLegged-Flat-Play-v0` | просмотр: 16 роботов, без шума и толчков |
-| `WheelLegged-Rough-v0` | обучение на неровной местности + curriculum |
-| `WheelLegged-Rough-Play-v0` | просмотр на неровной местности: 50 роботов, все уровни сложности |
+| `WheelLegged-Flat-v0` | training on flat ground (4096 robots) |
+| `WheelLegged-Flat-Play-v0` | playback: 16 robots, no noise and no pushes |
+| `WheelLegged-Rough-v0` | training on rough terrain + curriculum |
+| `WheelLegged-Rough-Play-v0` | playback on rough terrain: 50 robots, all difficulty levels |
 
 ---
 
 ## train.py
 
-**Что делает.** Обучение PPO (rsl_rl). Каждые 100 итераций сохраняет `model_XXX.pt`.
+**What it does.** PPO training (rsl_rl). Saves `model_XXX.pt` every 100 iterations.
 
 ```bash
 python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless
 ```
 
-| Аргумент | Что значит |
+| Argument | Meaning |
 |---|---|
-| `--task` | какая задача (см. `list_envs.py`) |
-| `--headless` | без окна: в разы быстрее. Без него видно роботов в Isaac Sim |
-| `--num_envs N` | сколько роботов учится параллельно (по умолчанию 4096; с окном бери 256) |
-| `--max_iterations N` | сколько итераций (Flat по умолчанию 3000, Rough 6000) |
-| `--resume --load_run <папка>` | **продолжить** обучение из папки (той же задачи) |
-| `--checkpoint model_XXX.pt` | с какой модели продолжить (по умолчанию последняя) |
-| `--init_from <путь к .pt>` | начать с модели **другой** задачи (Flat → Rough); переносит совпадающие веса |
-| `--run_name имя` | добавить имя к папке запуска |
-| `--seed N` | зерно случайности |
-| `--video` | записывать видео во время обучения (в `logs/.../videos`) |
+| `--task` | which task (see `list_envs.py`) |
+| `--headless` | no window: many times faster. Without it you see the robots in Isaac Sim |
+| `--num_envs N` | how many robots train in parallel (4096 by default; use 256 with a window) |
+| `--max_iterations N` | number of iterations (Flat 3000 by default, Rough 6000) |
+| `--resume --load_run <folder>` | **continue** training from a folder (same task) |
+| `--checkpoint model_XXX.pt` | which model to continue from (the latest by default) |
+| `--init_from <path to .pt>` | start from a model of **another** task (Flat → Rough); transfers matching weights |
+| `--run_name name` | add a name to the run folder |
+| `--seed N` | random seed |
+| `--video` | record videos during training (in `logs/.../videos`) |
 
-**Куда сохраняется:** `logs/rsl_rl/<эксперимент>/<дата-время>[_run_name]/`
-(`wheel_legged_flat` или `wheel_legged_rough`). Каждый запуск создаёт новую папку, старые не перезаписываются.
+**Where it is saved:** `logs/rsl_rl/<experiment>/<date-time>[_run_name]/`
+(`wheel_legged_flat` or `wheel_legged_rough`). Every run creates a new folder, old ones are not overwritten.
 
-**Прервать** можно через `Ctrl+C`: всё сохранённое до этого (`model_*.pt`) останется.
+**Stop** with `Ctrl+C`: everything saved before that (`model_*.pt`) remains.
 
-**Графики** во втором терминале: `tensorboard --logdir logs/rsl_rl`, затем http://localhost:6006.
+**Curves** in a second terminal: `tensorboard --logdir logs/rsl_rl`, then http://localhost:6006.
 
-| График | Хорошо, когда |
+| Curve | Good when |
 |---|---|
-| `Train/mean_episode_length` | → 1000 (робот не падает 20 с) |
-| `Train/mean_reward` | растёт |
-| `Episode_Reward/track_lin_vel_xy_exp` | растёт к 2.0 (едет с нужной скоростью) |
-| `Episode_Termination/base_contact` | → 0 (не падает на корпус) |
-| `Curriculum/terrain_levels` (Rough) | растёт к 9 (осваивает сложную местность) |
+| `Train/mean_episode_length` | → 1000 (the robot does not fall for 20 s) |
+| `Train/mean_reward` | grows |
+| `Episode_Reward/track_lin_vel_xy_exp` | grows towards 2.0 (drives at the requested speed) |
+| `Episode_Termination/base_contact` | → 0 (does not fall on its body) |
+| `Curriculum/terrain_levels` (Rough) | grows towards 9 (masters hard terrain) |
 
 ---
 
 ## play.py
 
-**Что делает.** Загружает обученную модель, показывает роботов в окне и **экспортирует** политику
-для реального робота: `exported/policy.pt` (TorchScript) и `exported/policy.onnx` в папке модели.
+**What it does.** Loads a trained model, shows the robots in a window and **exports** the policy
+for the real robot: `exported/policy.pt` (TorchScript) and `exported/policy.onnx` in the model folder.
 
 ```bash
-python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0                          # последняя модель
+python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0                          # latest model
 python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --checkpoint logs/rsl_rl/wheel_legged_flat/2026-12-10_18-51-32/model_1500.pt
-python scripts/rsl_rl/play.py --task WheelLegged-Rough-Play-v0 --checkpoint logs/rsl_rl/wheel_legged_flat/<папка>/model_2999.pt
+python scripts/rsl_rl/play.py --task WheelLegged-Rough-Play-v0 --checkpoint logs/rsl_rl/wheel_legged_flat/<folder>/model_2999.pt
 ```
-* По умолчанию модель ищется в эксперименте этой задачи (`wheel_legged_flat` для Flat-Play и т.д.).
-* `--load_run <папка>` — последняя модель из этой папки запуска.
-* `--checkpoint <путь к .pt>` — конкретный файл, в `play.py` всегда путь целиком. Подходит любая модель в любом мире (например, Flat-модель на неровной местности).
-* `--num_envs N` — сколько роботов показать. `--video --video_length 300` — записать видео в `videos/`.
-* `--video_name имя` — имя файла видео (иначе каждый раз `rl-video-step-0.mp4`, и старое перезапишется).
-* `--follow` — камера едет за роботом №0, крупный план (для красивого видео).
+* By default the model is searched in this task's experiment (`wheel_legged_flat` for Flat-Play, etc.).
+* `--load_run <folder>` — the latest model from that run folder.
+* `--checkpoint <path to .pt>` — a specific file; in `play.py` always the full path. Any model works in any world (for example, a Flat model on rough terrain).
+* `--num_envs N` — how many robots to show. `--video --video_length 300` — record a video into `videos/`.
+* `--video_name name` — video file name (otherwise it is `rl-video-step-0.mp4` every time and the old one is overwritten).
+* `--follow` — the camera follows robot 0, close-up (for a nice video).
 
 ---
 
 ## play_keyboard.py
 
-**Что делает.** Один робот, камера едет за ним, скорость задаёшь с клавиатуры.
+**What it does.** One robot, the camera follows it, you set the velocity with the keyboard.
 
 ```bash
 python scripts/rsl_rl/play_keyboard.py
 python scripts/rsl_rl/play_keyboard.py --task WheelLegged-Rough-Play-v0
-python scripts/rsl_rl/play_keyboard.py --load_run <папка> --max_speed 0.8
+python scripts/rsl_rl/play_keyboard.py --load_run <folder> --max_speed 0.8
 ```
 
-Клавиши нажимать **в окне Isaac Sim**: сначала кликни мышкой по картинке. Если буквы появляются в терминале, фокус не там.
+Press the keys **in the Isaac Sim window**: click on the viewport first. If letters appear in the terminal, the focus is wrong.
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| W / ↑ , S / ↓ | вперёд / назад |
-| A / ← , D / → | поворот влево / вправо |
-| + / − | макс. скорость ±0.1 м/с |
-| ПРОБЕЛ | стоп |
-| R | сбросить робота |
-| C | камера за роботом / свободная |
+| W / ↑ , S / ↓ | forward / backward |
+| A / ← , D / → | turn left / right |
+| + / − | maximum speed ±0.1 m/s |
+| SPACE | stop |
+| R | reset the robot |
+| C | camera follows the robot / free camera |
 
-| Аргумент | Что значит |
+| Argument | Meaning |
 |---|---|
-| `--max_speed` | макс. скорость, м/с (обучено до 1.0) |
-| `--max_turn` | макс. скорость поворота, рад/с (обучено до 1.5) |
-| `--demo` | без клавиатуры: автоматическая программа (стоять → вперёд → поворот → назад) |
+| `--max_speed` | maximum speed, m/s (trained up to 1.0) |
+| `--max_turn` | maximum turn rate, rad/s (trained up to 1.5) |
+| `--demo` | no keyboard: a fixed program (stand → forward → turn → backward) |
 
-**Как работает.** Нейросеть обучена выполнять команду скорости (vx, ωz). При обучении команда случайная,
-а здесь каждый шаг её подменяет клавиатура. В терминале раз в 0.5 с печатаются команда, реальная скорость,
-высота над землёй и нажатые клавиши.
+**How it works.** The network is trained to follow a velocity command (vx, ωz). During training the command is random;
+here the keyboard replaces it on every step. Every 0.5 s the terminal shows the command, the actual velocity,
+the height above the ground and the pressed keys.
 
 ---
 
-## Файлы, которые меняют чаще всего
+## Files changed most often
 
-| Хочу… | Файл | Что менять |
+| I want to... | File | What to change |
 |---|---|---|
-| поменять массы | `scripts/tools/make_isaac_urdf.py` | `REAL_MASS` |
-| поменять моторы | `source/.../robots/wheel_legged_robot.py` | `LEG_*`, `WHEEL_*` |
-| поменять стойку / высоту | `source/.../robots/wheel_legged_robot.py` | `STAND_LEG_LEN`, `THIGH_LEN`, `SHANK_LEN` |
-| поменять награды | `source/.../tasks/locomotion/flat_env_cfg.py` | `RewardsCfg` (веса `weight=`) |
-| скорость команд | `flat_env_cfg.py` | `CommandsCfg.ranges` |
-| местность | `source/.../tasks/locomotion/rough_env_cfg.py` | `WHEEL_LEGGED_TERRAINS_CFG` |
-| дать роботу «зрение» | `rough_env_cfg.py` | `POLICY_SEES_TERRAIN = True` |
-| размер сети, итерации | `source/.../tasks/locomotion/agents/rsl_rl_ppo_cfg.py` | `max_iterations`, `*_hidden_dims` |
+| change masses | `scripts/tools/make_isaac_urdf.py` | `REAL_MASS` |
+| change motors | `source/.../robots/wheel_legged_robot.py` | `LEG_*`, `WHEEL_*` |
+| change the stance / height | `source/.../robots/wheel_legged_robot.py` | `STAND_LEG_LEN`, `THIGH_LEN`, `SHANK_LEN` |
+| change rewards | `source/.../tasks/locomotion/flat_env_cfg.py` | `RewardsCfg` (the `weight=` values) |
+| command speeds | `flat_env_cfg.py` | `CommandsCfg.ranges` |
+| terrain | `source/.../tasks/locomotion/rough_env_cfg.py` | `WHEEL_LEGGED_TERRAINS_CFG` |
+| give the robot "vision" | `rough_env_cfg.py` | `POLICY_SEES_TERRAIN = True` |

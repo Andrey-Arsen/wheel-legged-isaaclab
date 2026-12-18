@@ -1,7 +1,7 @@
-"""Пакет с задачами.
+"""Package with the tasks.
 
-import_packages импортирует все подпакеты (сейчас это только locomotion), и при импорте
-выполняются их вызовы gym.register(...). Папки mdp и utils пропускаются: задач в них нет.
+import_packages imports every subpackage (currently only locomotion), and importing them
+runs their gym.register(...) calls. The mdp and utils folders are skipped: they contain no tasks.
 """
 
 from isaaclab_tasks.utils import import_packages
