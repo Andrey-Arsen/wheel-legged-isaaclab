@@ -3,14 +3,13 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""
-Script to print all the available environments in Isaac Lab.
+"""Печатает таблицу задач WheelLegged-*. Проверка, что пакет проекта установлен и задачи зарегистрированы.
 
-The script iterates over all registered environments and stores the details in a table.
-It prints the name of the environment, the entry point and the config file.
+Запуск: python scripts/list_envs.py
+Должно появиться 4 строки: WheelLegged-Flat-v0, WheelLegged-Flat-Play-v0, WheelLegged-Rough-v0,
+WheelLegged-Rough-Play-v0. Если таблица пустая, пакет не установлен: pip install -e source/wheel_legged
 
-All the environments are registered in the `isaaclab_tasks` extension. They start
-with `Isaac` in their name.
+Основа - скрипт Isaac Lab scripts/environments/list_envs.py, фильтр изменён на "WheelLegged".
 """
 
 """Launch Isaac Sim Simulator first."""

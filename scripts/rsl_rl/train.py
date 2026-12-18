@@ -3,10 +3,33 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Script to train RL agent with RSL-RL."""
+"""Обучение робота алгоритмом PPO (библиотека rsl_rl).
 
-"""Launch Isaac Sim Simulator first."""
+Основа - стандартный скрипт Isaac Lab (scripts/reinforcement_learning/rsl_rl/train.py).
+Изменения для этого проекта помечены "[проект]":
+  * import wheel_legged.tasks - регистрирует задачи WheelLegged-*;
+  * защита от NaN/inf в наблюдениях и наградах;
+  * аргумент --init_from - начать обучение с модели из другой задачи (Flat -> Rough).
 
+Запуск (из корня репозитория):
+    python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless
+    python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --num_envs 256        # с окном, чтобы смотреть
+    python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless --max_iterations 500
+    python scripts/rsl_rl/train.py --task WheelLegged-Rough-v0 --headless \\
+        --init_from logs/rsl_rl/wheel_legged_flat/<папка>/model_XXX.pt
+
+Порядок работы скрипта:
+  1. Разобрать аргументы командной строки.
+  2. Запустить Isaac Sim (AppLauncher). Модули isaaclab.* можно импортировать только после этого.
+  3. По имени задачи загрузить конфиг среды и конфиг PPO (декоратор hydra_task_config).
+  4. Создать среду: gym.make -> Isaac Sim создаёт num_envs роботов.
+  5. Создать OnPolicyRunner (нейросети + PPO) и вызвать runner.learn(...).
+Результат: logs/rsl_rl/<experiment_name>/<дата-время>/model_N.pt и графики для tensorboard.
+"""
+
+# ---------------------------------------------------------------------------------------------
+# 1. Аргументы командной строки
+# ---------------------------------------------------------------------------------------------
 import argparse
 import sys
 
@@ -27,6 +50,7 @@ parser.add_argument(
 )
 parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
 parser.add_argument("--max_iterations", type=int, default=None, help="RL Policy training iterations.")
+# [проект] перенос весов из модели другой задачи
 parser.add_argument(
     "--init_from", type=str, default=None,
     help="Путь к model_XXX.pt из ДРУГОЙ задачи (напр. Flat -> Rough): перенести совпадающие веса и учить дальше.",
@@ -38,10 +62,12 @@ parser.add_argument("--export_io_descriptors", action="store_true", default=Fals
 parser.add_argument(
     "--ray-proc-id", "-rid", type=int, default=None, help="Automatically configured by Ray integration, otherwise None."
 )
-# append RSL-RL cli arguments
+# аргументы rsl_rl: --resume, --load_run, --checkpoint, --run_name, --logger (см. cli_args.py)
 cli_args.add_rsl_rl_args(parser)
-# append AppLauncher cli args
+# аргументы Isaac Sim: --headless, --device, --enable_cameras и др.
 AppLauncher.add_app_launcher_args(parser)
+# Неизвестные аргументы (hydra_args) передаются в Hydra. Через них можно менять любое поле конфига,
+# например: env.scene.num_envs=1024  agent.algorithm.learning_rate=5e-4
 args_cli, hydra_args = parser.parse_known_args()
 
 # always enable cameras to record video
@@ -51,7 +77,10 @@ if args_cli.video:
 # clear out sys.argv for Hydra
 sys.argv = [sys.argv[0]] + hydra_args
 
-# launch omniverse app
+# ---------------------------------------------------------------------------------------------
+# 2. Запуск Isaac Sim. Здесь открывается окно (или запускается без окна при --headless).
+#    Первый запуск после установки занимает несколько минут: компилируются шейдеры.
+# ---------------------------------------------------------------------------------------------
 app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 
@@ -62,7 +91,7 @@ import platform
 
 from packaging import version
 
-# check minimum supported rsl-rl version
+# Скрипт рассчитан на rsl-rl-lib 3.x (идёт с Isaac Lab 2.3). Со старой версией он сразу остановится.
 RSL_RL_VERSION = "3.0.1"
 installed_version = metadata.version("rsl-rl-lib")
 if version.parse(installed_version) < version.parse(RSL_RL_VERSION):
@@ -102,7 +131,7 @@ from isaaclab_rl.rsl_rl import RslRlBaseRunnerCfg, RslRlVecEnvWrapper
 
 import isaaclab_tasks  # noqa: F401
 
-import wheel_legged.tasks  # noqa: F401  # <- регистрирует наши задачи WheelLegged-*
+import wheel_legged.tasks  # noqa: F401  # [проект] регистрирует задачи WheelLegged-* (см. tasks/locomotion/__init__.py)
 from isaaclab_tasks.utils import get_checkpoint_path
 from isaaclab_tasks.utils.hydra import hydra_task_config
 
@@ -111,16 +140,21 @@ logger = logging.getLogger(__name__)
 
 # PLACEHOLDER: Extension template (do not remove this comment)
 
+# Ускорение матричных операций на GPU (TF32). На качество обучения не влияет.
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 torch.backends.cudnn.deterministic = False
 torch.backends.cudnn.benchmark = False
 
 
+# ---------------------------------------------------------------------------------------------
+# 3. hydra_task_config находит по --task классы из gym.register(...), создаёт конфиги
+#    env_cfg (flat_env_cfg.py / rough_env_cfg.py) и agent_cfg (rsl_rl_ppo_cfg.py) и передаёт их в main.
+# ---------------------------------------------------------------------------------------------
 @hydra_task_config(args_cli.task, args_cli.agent)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agent_cfg: RslRlBaseRunnerCfg):
     """Train with RSL-RL agent."""
-    # override configurations with non-hydra CLI arguments
+    # Аргументы командной строки важнее значений в конфигах.
     agent_cfg = cli_args.update_rsl_rl_cfg(agent_cfg, args_cli)
     env_cfg.scene.num_envs = args_cli.num_envs if args_cli.num_envs is not None else env_cfg.scene.num_envs
     agent_cfg.max_iterations = (
@@ -148,7 +182,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         env_cfg.seed = seed
         agent_cfg.seed = seed
 
-    # specify directory for logging experiments
+    # Папка запуска: logs/rsl_rl/<experiment_name>/<дата-время>/ (путь относительно текущей папки терминала).
     log_root_path = os.path.join("logs", "rsl_rl", agent_cfg.experiment_name)
     log_root_path = os.path.abspath(log_root_path)
     print(f"[INFO] Logging experiment in directory: {log_root_path}")
@@ -172,7 +206,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     # set the log directory for the environment (works for all environment types)
     env_cfg.log_dir = log_dir
 
-    # create isaac environment
+    # -----------------------------------------------------------------------------------------
+    # 4. Создание среды. Здесь Isaac Sim загружает робота (URDF -> USD), копирует его num_envs раз
+    #    и строит менеджеры наблюдений, наград, команд и т.д.
+    # -----------------------------------------------------------------------------------------
     env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
 
     # convert to single-agent instance if required by the RL algorithm
@@ -197,11 +234,12 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
 
     start_time = time.time()
 
-    # wrap around environment for rsl-rl
+    # Обёртка переводит среду Isaac Lab в формат, который ждёт rsl_rl.
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
 
-    # ---- защита от NaN/inf: один "взорвавшийся" робот из 4096 не должен ломать всю сеть.
-    # Заменяем NaN/inf в наблюдениях и наградах на конечные числа и сообщаем, сколько их было.
+    # [проект] Защита от NaN/inf. Если у одного робота из 4096 физика "взорвалась" и в данных появилось
+    # нечисловое значение, оно попадёт в градиент и испортит сеть у всех. Поэтому каждый шаг заменяем
+    # NaN/inf в наблюдениях и наградах на конечные числа и печатаем, сколько таких значений было.
     _orig_step, _orig_get_obs = env.step, env.get_observations
     _nan_count = [0]
 
@@ -209,6 +247,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         return torch.nan_to_num(t, nan=0.0, posinf=100.0, neginf=-100.0).clamp(-100.0, 100.0)
 
     def _clean_obs(obs):
+        # наблюдения приходят словарём групп (policy, critic), у словаря есть метод apply
         return obs.apply(_clean) if hasattr(obs, "apply") else _clean(obs)
 
     def _safe_step(actions):
@@ -225,7 +264,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     env.step = _safe_step
     env.get_observations = lambda: _clean_obs(_orig_get_obs())
 
-    # create runner from rsl-rl
+    # -----------------------------------------------------------------------------------------
+    # 5. Нейросети и PPO. OnPolicyRunner создаёт актора и критика по agent_cfg.policy
+    #    и алгоритм PPO по agent_cfg.algorithm.
+    # -----------------------------------------------------------------------------------------
     if agent_cfg.class_name == "OnPolicyRunner":
         runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=log_dir, device=agent_cfg.device)
     elif agent_cfg.class_name == "DistillationRunner":
@@ -234,21 +276,24 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         raise ValueError(f"Unsupported runner class: {agent_cfg.class_name}")
     # write git state to logs
     runner.add_git_repo_to_log(__file__)
-    # load the checkpoint
+    # --resume: продолжить обучение той же задачи с сохранённой модели
     if agent_cfg.resume or agent_cfg.algorithm.class_name == "Distillation":
         print(f"[INFO]: Loading model checkpoint from: {resume_path}")
         # load previously trained model
         runner.load(resume_path)
+    # [проект] --init_from: взять из модели другой задачи только подходящие по размеру веса (см. partial_load.py)
     if args_cli.init_from:
         from partial_load import load_compatible
 
         load_compatible(runner, os.path.abspath(args_cli.init_from), device=agent_cfg.device)
 
-    # dump the configuration into log-directory
+    # Полный снимок настроек этого запуска: по нему потом видно, с какими параметрами обучалась модель.
     dump_yaml(os.path.join(log_dir, "params", "env.yaml"), env_cfg)
     dump_yaml(os.path.join(log_dir, "params", "agent.yaml"), agent_cfg)
 
-    # run training
+    # Главный цикл обучения. Каждая итерация: сбор опыта (24 шага x num_envs) -> обновление сетей
+    # -> строка статистики в терминале. Каждые save_interval итераций сохраняется model_N.pt.
+    # init_at_random_ep_len: роботы начинают со случайного момента эпизода, чтобы сбросы не шли все разом.
     runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
 
     print(f"Training time: {round(time.time() - start_time, 2)} seconds")

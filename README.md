@@ -16,8 +16,15 @@ reinforcement learning в **NVIDIA Isaac Lab**: баланс, езда по ко
 
 ## Документация
 
-| | |
+| Файл | Что внутри |
 |---|---|
+| [docs/SETUP.md](docs/SETUP.md) | установка Isaac Sim и Isaac Lab с нуля, обучение, просмотр, экспорт, частые ошибки, другие версии Isaac Sim |
+| [docs/SCRIPTS.md](docs/SCRIPTS.md) | каждый скрипт: что делает, аргументы, примеры; как задать массу робота |
+| [docs/YOUR_ROBOT.md](docs/YOUR_ROBOT.md) | как подключить своего двуногого колёсного робота |
+| [docs/create_custom_robot.md](docs/create_custom_robot.md) | робот с нуля в Fusion 360: модель, суставы, URDF, Isaac Lab |
+| этот README | структура репозитория, команды, как устроены среда и обучение |
+
+---|---|
 | 📘 [**docs/SCRIPTS.md**](docs/SCRIPTS.md) | каждый скрипт подробно: что делает, аргументы, примеры; **как задать массу** |
 | 🤖 [**docs/YOUR_ROBOT.md**](docs/YOUR_ROBOT.md) | **как подключить своего** двуногого колёсного робота, шаг за шагом |
 | 🛠 [**docs/create_custom_robot.md**](docs/create_custom_robot.md) | **с нуля в Fusion 360**: модель → суставы → URDF → Isaac Lab, со скриншотами |
@@ -38,13 +45,13 @@ wheel-legged-isaaclab/
 ├── source/wheel_legged/                 # python-пакет для Isaac Lab (pip install -e)
 │   └── wheel_legged/
 │       ├── assets/urdf/wheel_legged.urdf   # СГЕНЕРИРОВАН из robot_description, руками не править
-│       ├── robots/wheel_legged_robot.py    # ★ робот: моторы (PD), поза стойки, пределы
+│       ├── robots/wheel_legged_robot.py    #   робот: моторы (PD), поза стойки, пределы
 │       └── tasks/locomotion/
-│           ├── __init__.py                 # ★ регистрация задач WheelLegged-*
-│           ├── flat_env_cfg.py             # ★★ среда: сцена, действия, наблюдения, награды…
-│           ├── rough_env_cfg.py            # ★ неровная местность + curriculum
+│           ├── __init__.py                 #   регистрация задач WheelLegged-*
+│           ├── flat_env_cfg.py             #   среда: сцена, действия, наблюдения, награды…
+│           ├── rough_env_cfg.py            #   неровная местность + curriculum
 │           ├── mdp/rewards.py              #   свои функции наград
-│           └── agents/rsl_rl_ppo_cfg.py    # ★ гиперпараметры PPO
+│           └── agents/rsl_rl_ppo_cfg.py    #   гиперпараметры PPO
 │
 ├── docs/                                # SCRIPTS.md, YOUR_ROBOT.md, create_custom_robot.md
 │   └── images/custom_robot/             #   скриншоты Fusion 360 и схемы
@@ -80,14 +87,15 @@ logs/rsl_rl/<эксперимент>/<дата-время>/      экспери�
 
 ## Установка
 
-Нужны Ubuntu 22.04, NVIDIA GPU (проверено на RTX 5080) и примерно 30 ГБ на диске.
+Подробно, с проверками на каждом шаге и вариантами для других версий: [docs/SETUP.md](docs/SETUP.md).
+Кратко (Ubuntu 22.04, NVIDIA RTX, драйвер 580+, около 40 ГБ на диске):
 
 ```bash
-# 1. окружение
+# 1. окружение, Isaac Sim 5.1, PyTorch
 uv venv --python 3.11 --seed ~/env_isaaclab        # или: conda create -n env_isaaclab python=3.11
 source ~/env_isaaclab/bin/activate
-pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
 pip install "isaacsim[all,extscache]==5.1.0" --extra-index-url https://pypi.nvidia.com
+pip install -U torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
 
 # 2. Isaac Lab 2.3.2
 git clone --branch v2.3.2 https://github.com/isaac-sim/IsaacLab.git ~/IsaacLab
@@ -99,10 +107,6 @@ cd ~/wheel-legged-isaaclab
 pip install -e source/wheel_legged
 python scripts/list_envs.py            # должны появиться задачи WheelLegged-*
 ```
-
-> Если `isaaclab.sh --install` падает на `flatdict` (`No module named pkg_resources`), выполни
-> `pip install "setuptools<81" && pip install --no-build-isolation flatdict==4.0.1` и повтори.
-> Если установка подменила torch на другую версию, верни `torch==2.7.0+cu128` (команда из шага 1).
 
 ---
 
@@ -128,8 +132,8 @@ cd ~/wheel-legged-isaaclab
 | неровная местность | `python scripts/rsl_rl/play.py --task WheelLegged-Rough-Play-v0` |
 
 Полезные параметры:
-* `--load_run <папка>` и `--checkpoint model_XXX.pt` — какую модель брать (по умолчанию последнюю);
-* `--checkpoint <полный путь к .pt>` в `play.py` / `play_keyboard.py` — любая модель в любом мире;
+* `--load_run <папка>` — какой запуск брать (по умолчанию самый новый); в нём берётся последняя модель;
+* `--checkpoint <путь к .pt>` в `play.py` / `play_keyboard.py` — конкретный файл, любая модель в любом мире;
 * `--max_iterations N` — сколько итераций учить.
 
 ### Клавиатура (`play_keyboard.py`)
@@ -262,7 +266,7 @@ train.py
 При нулевых углах нога сложена и лежит горизонтально. Стойка: колесо под бедром, длина ноги 0.45 м,
 колени назад, корпус на высоте 0.458 м.
 
-### ⚠ Оценочные параметры: проверить на реальном роботе
+### Оценочные параметры: проверить на реальном роботе
 
 * **Массы** — 14.6 кг (корпус 8, бедро 1.2, голень 0.6, колесо с мотором 1.5). Это оценка, а не взвешивание.
   Как поменять: [docs/SCRIPTS.md → «Как задать массу робота»](docs/SCRIPTS.md#как-задать-массу-робота).

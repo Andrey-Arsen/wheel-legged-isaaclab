@@ -3,6 +3,15 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
+"""Общие аргументы rsl_rl для train.py, play.py и play_keyboard.py. Файл скопирован из Isaac Lab без изменений.
+
+    --resume              продолжить обучение с сохранённой модели
+    --load_run <папка>    какую папку из logs/rsl_rl/<эксперимент>/ брать (по умолчанию самую новую)
+    --checkpoint <файл>   какой model_N.pt брать (по умолчанию с самым большим N)
+    --run_name <имя>      добавить имя к папке запуска: 2026-12-10_18-51-32_<имя>
+    --logger              tensorboard (по умолчанию), wandb или neptune
+"""
+
 from __future__ import annotations
 
 import argparse

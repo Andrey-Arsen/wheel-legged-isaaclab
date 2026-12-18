@@ -18,6 +18,13 @@
 
 Как это работает: нейросеть обучена выполнять команду скорости (vx, wz). При обучении команда
 случайная, а здесь мы каждый шаг подменяем её на ту, что задаёшь клавишами.
+
+Скрипт написан для этого проекта (в Isaac Lab такого нет). Устройство:
+    KeyboardCommand  подписывается на события клавиатуры окна Isaac Sim (carb.input) и превращает
+                     нажатые клавиши в плавно меняющуюся команду (vx, wz)
+    demo_target      фиксированная программа движения для --demo и для запуска без окна
+    main             одна среда (num_envs=1), загрузка модели, цикл:
+                     команда с клавиш -> command_manager -> policy(obs) -> env.step
 """
 
 import argparse
@@ -186,6 +193,7 @@ def main():
         while simulation_app.is_running():
             t = step * dt
             vx, wz = kb.update(dt, demo_target(t) if use_demo else None)
+            # Главная строка скрипта: подменяем команду, которую видит сеть (vx, vy, wz в системе корпуса).
             cmd_term.vel_command_b[:, 0] = vx
             cmd_term.vel_command_b[:, 1] = 0.0
             cmd_term.vel_command_b[:, 2] = wz

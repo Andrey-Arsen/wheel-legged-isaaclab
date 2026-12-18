@@ -3,9 +3,28 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Script to play a checkpoint if an RL agent from RSL-RL."""
+"""Просмотр обученной модели и экспорт её в policy.pt / policy.onnx.
 
-"""Launch Isaac Sim Simulator first."""
+Основа - стандартный скрипт Isaac Lab (scripts/reinforcement_learning/rsl_rl/play.py).
+Изменения для этого проекта помечены "[проект]":
+  * import wheel_legged.tasks - регистрирует задачи WheelLegged-*;
+  * --follow: камера едет за роботом №0; --video_name: имя файла видео;
+  * если модель от другой задачи (Flat-модель в Rough-мире), грузится только актор (partial_load.py).
+
+Запуск (из корня репозитория):
+    python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0                     # последняя модель
+    python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --load_run 2026-12-10_18-51-32
+    python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --checkpoint /полный/путь/model_149.pt
+    python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --headless --video --video_length 500 --follow
+
+Какая модель грузится: если задан --checkpoint, то этот файл (путь к .pt). Иначе самая новая папка
+в logs/rsl_rl/<эксперимент>/ (или папка из --load_run) и в ней model_N.pt с самым большим N.
+
+Что получается:
+    <папка модели>/exported/policy.pt    TorchScript: актор + нормализация входов, для PyTorch / C++
+    <папка модели>/exported/policy.onnx  то же в формате ONNX, для onnxruntime на роботе или в браузере
+    <папка модели>/videos/play/...mp4    только с --video
+"""
 
 import argparse
 import sys
@@ -15,7 +34,9 @@ from isaaclab.app import AppLauncher
 # local imports
 import cli_args  # isort: skip
 
-# add argparse arguments
+# ---------------------------------------------------------------------------------------------
+# 1. Аргументы командной строки
+# ---------------------------------------------------------------------------------------------
 parser = argparse.ArgumentParser(description="Train an RL agent with RSL-RL.")
 parser.add_argument("--video", action="store_true", default=False, help="Record videos during training.")
 parser.add_argument("--video_length", type=int, default=200, help="Length of the recorded video (in steps).")
@@ -33,6 +54,7 @@ parser.add_argument(
     action="store_true",
     help="Use the pre-trained checkpoint from Nucleus.",
 )
+# [проект] имя видео и камера за роботом
 parser.add_argument("--video_name", type=str, default="rl-video", help="Имя файла видео (чтобы не перезаписать старое).")
 parser.add_argument("--follow", action="store_true", default=False, help="Камера едет за роботом №0 (крупный план).")
 parser.add_argument("--real-time", action="store_true", default=False, help="Run in real-time, if possible.")
@@ -49,7 +71,9 @@ if args_cli.video:
 # clear out sys.argv for Hydra
 sys.argv = [sys.argv[0]] + hydra_args
 
-# launch omniverse app
+# ---------------------------------------------------------------------------------------------
+# 2. Запуск Isaac Sim. Модули isaaclab.* можно импортировать только после этого.
+# ---------------------------------------------------------------------------------------------
 app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 
@@ -77,17 +101,18 @@ from isaaclab_rl.utils.pretrained_checkpoint import get_published_pretrained_che
 
 import isaaclab_tasks  # noqa: F401
 
-import wheel_legged.tasks  # noqa: F401  # <- регистрирует наши задачи WheelLegged-*
+import wheel_legged.tasks  # noqa: F401  # [проект] регистрирует задачи WheelLegged-*
 from isaaclab_tasks.utils import get_checkpoint_path
 from isaaclab_tasks.utils.hydra import hydra_task_config
 
 # PLACEHOLDER: Extension template (do not remove this comment)
 
 
+# 3. Конфиги среды и PPO по имени задачи (как в train.py).
 @hydra_task_config(args_cli.task, args_cli.agent)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agent_cfg: RslRlBaseRunnerCfg):
     """Play with RSL-RL agent."""
-    # grab task name for checkpoint path
+    # имя задачи без "-Play" нужно только для --use_pretrained_checkpoint
     task_name = args_cli.task.split(":")[-1]
     train_task_name = task_name.replace("-Play", "")
 
@@ -100,7 +125,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     env_cfg.seed = agent_cfg.seed
     env_cfg.sim.device = args_cli.device if args_cli.device is not None else env_cfg.sim.device
 
-    # камера следует за роботом №0 (для красивого видео); eye/lookat — относительно корпуса
+    # [проект] камера следует за роботом №0; eye и lookat задаются относительно его корпуса
     if args_cli.follow:
         env_cfg.viewer.origin_type = "asset_root"
         env_cfg.viewer.asset_name = "robot"
@@ -127,7 +152,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     # set the log directory for the environment (works for all environment types)
     env_cfg.log_dir = log_dir
 
-    # create isaac environment
+    # 4. Создание среды (для Play-задач это 16 или 50 роботов)
     env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
 
     # convert to single-agent instance if required by the RL algorithm
@@ -150,8 +175,8 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     # wrap around environment for rsl-rl
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
 
+    # 5. Создание сетей и загрузка весов из model_N.pt
     print(f"[INFO]: Loading model checkpoint from: {resume_path}")
-    # load previously trained model
     if agent_cfg.class_name == "OnPolicyRunner":
         runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=None, device=agent_cfg.device)
     elif agent_cfg.class_name == "DistillationRunner":
@@ -161,12 +186,13 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     try:
         runner.load(resume_path)
     except RuntimeError:
-        # модель из другой задачи (напр. Flat-модель в Rough-мире): грузим только то, что подходит (актора)
+        # [проект] модель из другой задачи (Flat-модель в Rough-мире): у критика другой размер входа,
+        # поэтому обычная загрузка падает. Грузим только подходящие веса, то есть актора.
         from partial_load import load_compatible
 
         load_compatible(runner, resume_path, device=agent_cfg.device)
 
-    # obtain the trained policy for inference
+    # policy(obs) -> actions: актор вместе с нормализацией входов, без шума (детерминированно)
     policy = runner.get_inference_policy(device=env.unwrapped.device)
 
     # extract the neural network module
@@ -186,14 +212,15 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     else:
         normalizer = None
 
-    # export policy to onnx/jit
+    # 6. Экспорт актора для использования без Isaac Lab (на реальном роботе, в другом симуляторе).
+    # Вход: 25 чисел в том же порядке, что в ObservationsCfg.PolicyCfg. Выход: 6 действий.
     export_model_dir = os.path.join(os.path.dirname(resume_path), "exported")
     export_policy_as_jit(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.pt")
     export_policy_as_onnx(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.onnx")
 
     dt = env.unwrapped.step_dt
 
-    # reset environment
+    # 7. Цикл управления: наблюдения -> сеть -> действия -> шаг симуляции. Работает, пока открыто окно.
     obs = env.get_observations()
     timestep = 0
     # simulate environment

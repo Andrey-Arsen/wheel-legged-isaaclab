@@ -1,9 +1,18 @@
-"""Регистрация задач в gymnasium.
+"""Регистрация задач в gymnasium: связывает имя задачи (--task ...) с конфигами.
 
-После `import wheel_legged.tasks` можно делать gym.make("WheelLegged-Flat-v0", cfg=...).
-train.py/play.py находят по ID задачи:
-  * env_cfg_entry_point     -> класс конфига среды
-  * rsl_rl_cfg_entry_point  -> класс конфига PPO
+Код выполняется при `import wheel_legged.tasks` (эта строка есть в train.py и play.py).
+После этого скрипт по имени задачи находит два класса:
+    env_cfg_entry_point     конфиг среды (робот, наблюдения, награды, ...)
+    rsl_rl_cfg_entry_point  конфиг PPO (размер сетей, число итераций, ...)
+
+entry_point - класс среды из Isaac Lab. Свой класс среды писать не нужно: ManagerBasedRLEnv
+сам собирает среду по конфигу.
+
+Задачи:
+    WheelLegged-Flat-v0        обучение на ровном полу, 4096 роботов
+    WheelLegged-Flat-Play-v0   просмотр: 16 роботов, без шума и толчков
+    WheelLegged-Rough-v0       обучение на неровной местности
+    WheelLegged-Rough-Play-v0  просмотр на неровной местности, 50 роботов
 """
 
 import gymnasium as gym

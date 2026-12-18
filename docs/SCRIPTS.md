@@ -176,11 +176,12 @@ python scripts/rsl_rl/train.py --task WheelLegged-Flat-v0 --headless
 
 ```bash
 python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0                          # последняя модель
-python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --load_run 2026-12-10_18-51-32 --checkpoint model_1500.pt
+python scripts/rsl_rl/play.py --task WheelLegged-Flat-Play-v0 --checkpoint logs/rsl_rl/wheel_legged_flat/2026-12-10_18-51-32/model_1500.pt
 python scripts/rsl_rl/play.py --task WheelLegged-Rough-Play-v0 --checkpoint logs/rsl_rl/wheel_legged_flat/<папка>/model_2999.pt
 ```
 * По умолчанию модель ищется в эксперименте этой задачи (`wheel_legged_flat` для Flat-Play и т.д.).
-* `--checkpoint <полный путь>` — любая модель в любом мире (например, Flat-модель на неровной местности).
+* `--load_run <папка>` — последняя модель из этой папки запуска.
+* `--checkpoint <путь к .pt>` — конкретный файл, в `play.py` всегда путь целиком. Подходит любая модель в любом мире (например, Flat-модель на неровной местности).
 * `--num_envs N` — сколько роботов показать. `--video --video_length 300` — записать видео в `videos/`.
 * `--video_name имя` — имя файла видео (иначе каждый раз `rl-video-step-0.mp4`, и старое перезапишется).
 * `--follow` — камера едет за роботом №0, крупный план (для красивого видео).
