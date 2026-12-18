@@ -18,6 +18,7 @@ reinforcement learning в **NVIDIA Isaac Lab**: баланс, езда по ко
 
 | Файл | Что внутри |
 |---|---|
+| [docs/Wheel_Legged_Guide.pdf](docs/Wheel_Legged_Guide.pdf) | полное руководство в PDF (15 страниц): как устроен проект, установка, обучение, результаты, ошибки |
 | [docs/SETUP.md](docs/SETUP.md) | установка Isaac Sim и Isaac Lab с нуля, обучение, просмотр, экспорт, частые ошибки, другие версии Isaac Sim |
 | [docs/SCRIPTS.md](docs/SCRIPTS.md) | каждый скрипт: что делает, аргументы, примеры; как задать массу робота |
 | [docs/YOUR_ROBOT.md](docs/YOUR_ROBOT.md) | как подключить своего двуногого колёсного робота |
